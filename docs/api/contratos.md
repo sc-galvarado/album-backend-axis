@@ -2779,3 +2779,256 @@ curl -b cookies.txt http://localhost:3000/api/eventos/<eventoId>/presentacion
 curl -N -H 'X-Device-Token: <token>' "http://localhost:3000/api/album/<slug>/eventos?desde=<ultimoCambio>"
 curl -N -b cookies.txt "http://localhost:3000/api/eventos/<eventoId>/fotos/eventos?desde=<ultimoCambio>"
 ```
+
+
+## Feature 4, fase 1: rifas e inventario
+
+Pantallas del Admin: la lista de rifas del evento, el detalle de una rifa con su **inventario de premios** (alta, edición, orden, foto) y el cambio de estado. Módulo: `raffles` (`src/modules/raffles`). Esta fase no incluye bloques, lugares, sorteos ni ganadores.
+
+### Reglas generales
+
+- **Todas las rutas son del Admin** (cookie `album_admin`, `requireAdmin`). Sin sesión válida: `401` `Sesión expirada` / `Tu sesión terminó. Iniciá sesión nuevamente.` (`data: null`). Se omite de las tablas de errores.
+- **Estados de la rifa:** `borrador` (se arma; no se sortea), `abierta` (se puede sortear) y `cerrada` (ya no se sortea; solo resultados). Los cambia el Admin con `PUT /api/rifas/:rifaId/estado`; **cualquier cambio entre los tres está permitido** (una cerrada se puede volver a abrir).
+- **Rifa `cerrada` = solo lectura.** Editar la rifa, borrarla, y crear, editar, borrar, reordenar premios o tocar su foto responde `409`: `La rifa está cerrada` / `Volvé a abrirla para cambiar el inventario.` Cambiar el estado sí se puede. Las lecturas siguen funcionando.
+- **Rifa:** pertenece a un evento; tiene `nombre`, `descripcion` opcional, `fecha` (si no se manda al crear, la del evento) y `estado`. `premios` es la cantidad de premios distintos y `lugares` la suma de las cantidades (cada unidad de un premio será un lugar en las fases siguientes).
+- **Premio:** `nombre`, `cantidad` (1 a 1000), `orden` (1..n, sin huecos; el nuevo va al final) y una foto opcional. `fotoUrl` es `null` si no tiene foto; si tiene, es una URL relativa (`/api/premios/:premioId/foto?v=<versión>`): el `v` cambia al reemplazar la foto, así que el navegador no muestra una vieja. La imagen **solo se sirve con la cookie del Admin**.
+- **Foto del premio:** JPEG, PNG o WebP de hasta 15 MB. Se vuelve a codificar a JPEG **sin metadatos** (EXIF), enderezada, con el lado mayor de 800 px (sin agrandar). Reemplaza a la anterior.
+- **Elegibles** (`resumen.elegibles`): los participantes del evento **presentes y no excluidos**. Un invitado (no marcado como presente) o un excluido no cuentan. En la fase 3 se les restan los ganadores.
+- **Borrar:** una rifa se borra con sus premios y las fotos de sus premios en disco. (Desde la fase 3 se va a bloquear si la rifa tiene ganadores.) **Un evento con rifas no se puede eliminar:** `DELETE /api/eventos/:id` responde el `409` `No se puede eliminar` de siempre (`El evento ya tiene participantes, fotos o rifas.`).
+- Los `400` de validación usan `Datos inválidos` con `path` en `data`: `eventoId`, `rifaId`, `premioId`, `nombre`, `descripcion`, `fecha`, `estado`, `cantidad`, `premioIds`, `foto`.
+
+### Esquemas
+
+Copiados textual de `src/modules/raffles/validators.ts` (sección "Feature 4, fase 1").
+
+```ts
+export const RAFFLE_NAME_MESSAGE = 'Escribí el nombre de la rifa (3 a 120 caracteres).';
+export const RAFFLE_DESCRIPTION_MESSAGE = 'La descripción admite hasta 500 caracteres.';
+export const RAFFLE_DATE_MESSAGE = 'Elegí la fecha de la rifa.';
+export const RAFFLE_STATE_MESSAGE = 'El estado tiene que ser borrador, abierta o cerrada.';
+export const PRIZE_NAME_MESSAGE = 'Escribí el nombre del premio (2 a 120 caracteres).';
+export const PRIZE_QUANTITY_MESSAGE = 'La cantidad tiene que ser un número entero entre 1 y 1000.';
+export const PRIZE_ORDER_MESSAGE = 'Mandá exactamente los premios de la rifa, sin repetir ninguno.';
+export const PRIZE_PHOTO_MESSAGE = 'Subí una foto JPEG, PNG o WebP en el campo foto.';
+export const ESTADOS_RIFA = ['borrador', 'abierta', 'cerrada'] as const;
+export const PRIZE_QUANTITY_MAX = 1000;
+export const MAX_PRIZE_PHOTO_BYTES = 15 * 1024 * 1024;
+export const PRIZE_PHOTO_SIDE = 800;
+
+const nameSchema = z
+    .string({ message: RAFFLE_NAME_MESSAGE })
+    .trim()
+    .min(3, { message: RAFFLE_NAME_MESSAGE })
+    .max(120, { message: RAFFLE_NAME_MESSAGE });
+
+/** Descripción opcional: recortada; vacía se guarda como `null`. */
+const descriptionSchema = z
+    .string({ message: RAFFLE_DESCRIPTION_MESSAGE })
+    .trim()
+    .max(500, { message: RAFFLE_DESCRIPTION_MESSAGE })
+    .transform((value) => (value === '' ? null : value))
+    .nullable();
+
+/** `YYYY-MM-DD` y que sea una fecha real del calendario. */
+const dateSchema = z
+    .string({ message: RAFFLE_DATE_MESSAGE })
+    .regex(/^\d{4}-\d{2}-\d{2}$/, { message: RAFFLE_DATE_MESSAGE })
+    .refine(
+        (value) => {
+            const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+            const date = new Date(Date.UTC(y, m - 1, d));
+            return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+        },
+        { message: RAFFLE_DATE_MESSAGE }
+    );
+
+const prizeNameSchema = z
+    .string({ message: PRIZE_NAME_MESSAGE })
+    .trim()
+    .min(2, { message: PRIZE_NAME_MESSAGE })
+    .max(120, { message: PRIZE_NAME_MESSAGE });
+
+const quantitySchema = z
+    .number({ message: PRIZE_QUANTITY_MESSAGE })
+    .int({ message: PRIZE_QUANTITY_MESSAGE })
+    .min(1, { message: PRIZE_QUANTITY_MESSAGE })
+    .max(PRIZE_QUANTITY_MAX, { message: PRIZE_QUANTITY_MESSAGE });
+
+/** Params de las rutas. */
+export const eventoRifasParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
+export const rifaParamsSchema = z.object({ rifaId: z.uuid({ message: 'El id de la rifa no es válido.' }) });
+export const premioParamsSchema = z.object({ premioId: z.uuid({ message: 'El id del premio no es válido.' }) });
+
+/** Body de POST /api/eventos/:eventoId/rifas (sin `fecha` se usa la del evento). */
+export const crearRifaBodySchema = z.object({
+    nombre: nameSchema,
+    descripcion: descriptionSchema.optional(),
+    fecha: dateSchema.optional()
+});
+
+/** Body de PATCH /api/rifas/:rifaId */
+export const editarRifaBodySchema = z.object({
+    nombre: nameSchema.optional(),
+    descripcion: descriptionSchema.optional(),
+    fecha: dateSchema.optional()
+});
+
+/** Body de PUT /api/rifas/:rifaId/estado */
+export const estadoRifaBodySchema = z.object({
+    estado: z.enum(ESTADOS_RIFA, { message: RAFFLE_STATE_MESSAGE })
+});
+
+/** Body de POST /api/rifas/:rifaId/premios */
+export const crearPremioBodySchema = z.object({ nombre: prizeNameSchema, cantidad: quantitySchema });
+
+/** Body de PATCH /api/premios/:premioId */
+export const editarPremioBodySchema = z.object({
+    nombre: prizeNameSchema.optional(),
+    cantidad: quantitySchema.optional()
+});
+
+/** Body de PUT /api/rifas/:rifaId/premios/orden (exactamente los premios de la rifa; el orden lo da la posición). */
+export const ordenPremiosBodySchema = z.object({
+    premioIds: z.array(z.uuid({ message: PRIZE_ORDER_MESSAGE }), { message: PRIZE_ORDER_MESSAGE })
+});
+
+/** La rifa en las respuestas del Admin (un solo serializador). */
+export const rifaSchema = z.object({
+    id: z.uuid(),
+    nombre: z.string(),
+    descripcion: z.string().nullable(),
+    fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    estado: z.enum(ESTADOS_RIFA),
+    premios: z.number().int().min(0),
+    lugares: z.number().int().min(0)
+});
+
+export const premioSchema = z.object({
+    id: z.uuid(),
+    nombre: z.string(),
+    cantidad: z.number().int().min(1),
+    orden: z.number().int().min(1),
+    fotoUrl: z.string().nullable()
+});
+
+/** `data` de cada respuesta. */
+export const rifasDataSchema = z.object({ rifas: z.array(rifaSchema) });
+export const rifaDataSchema = z.object({ rifa: rifaSchema });
+export const detalleRifaDataSchema = z.object({
+    rifa: rifaSchema,
+    evento: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), slug: z.string() }),
+    premios: z.array(premioSchema),
+    resumen: z.object({
+        premios: z.number().int().min(0),
+        lugares: z.number().int().min(0),
+        elegibles: z.number().int().min(0)
+    })
+});
+export const premioDataSchema = z.object({ premio: premioSchema });
+export const premiosDataSchema = z.object({ premios: z.array(premioSchema) });
+```
+
+### Endpoints
+
+Todos devuelven `ApiResponse`; abajo, `data`. `Rifa` y `Premio` son los de los esquemas.
+
+| Método y ruta | Body | `200` / `201` y `data` |
+|---|---|---|
+| `GET /api/eventos/:eventoId/rifas` | — | `200` `{ rifas: Rifa[] }`, de la más nueva a la más vieja |
+| `POST /api/eventos/:eventoId/rifas` | `crearRifaBodySchema` | `201` `{ rifa }` |
+| `GET /api/rifas/:rifaId` | — | `200` `{ rifa, evento: { id, nombre, fecha, slug }, premios: Premio[], resumen: { premios, lugares, elegibles } }` (premios en orden) |
+| `PATCH /api/rifas/:rifaId` | `editarRifaBodySchema` | `200` `{ rifa }` |
+| `PUT /api/rifas/:rifaId/estado` | `estadoRifaBodySchema` | `200` `{ rifa }` (idempotente: el mismo estado responde igual, sin error) |
+| `DELETE /api/rifas/:rifaId` | — | `200` `data: null` |
+| `POST /api/rifas/:rifaId/premios` | `crearPremioBodySchema` | `201` `{ premio }` (va al final del orden) |
+| `PATCH /api/premios/:premioId` | `editarPremioBodySchema` | `200` `{ premio }` |
+| `DELETE /api/premios/:premioId` | — | `200` `data: null`; los demás premios se recompactan (1..n) |
+| `PUT /api/rifas/:rifaId/premios/orden` | `ordenPremiosBodySchema` | `200` `{ premios: Premio[] }` en el nuevo orden |
+| `PUT /api/premios/:premioId/foto` | multipart, campo `foto` | `200` `{ premio }` |
+| `DELETE /api/premios/:premioId/foto` | — | `200` `{ premio }` (con `fotoUrl: null`; sin foto es idempotente) |
+| `GET /api/premios/:premioId/foto` | — | `200` imagen `image/jpeg` con `Cache-Control: private, max-age=300` |
+
+Ejemplo, `GET /api/rifas/:rifaId` (`200` `Rifa` / `Detalle de la rifa.`):
+
+```json
+{
+  "statusCode": 200,
+  "title": "Rifa",
+  "message": "Detalle de la rifa.",
+  "success": true,
+  "data": {
+    "rifa": {
+      "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11",
+      "nombre": "Rifa de cierre",
+      "descripcion": "Premios de los patrocinadores",
+      "fecha": "2026-12-20",
+      "estado": "borrador",
+      "premios": 2,
+      "lugares": 4
+    },
+    "evento": {
+      "id": "2f0c9a7e-52b4-4f0e-8d36-7a1b2c3d4e5f",
+      "nombre": "Fiesta de Fin de Año 2026",
+      "fecha": "2026-12-20",
+      "slug": "fiesta-de-fin-de-ano-2026"
+    },
+    "premios": [
+      {
+        "id": "9d3e5c1a-7b44-4c1e-a0f2-5b6c7d8e9f01",
+        "nombre": "Smart TV 50\"",
+        "cantidad": 1,
+        "orden": 1,
+        "fotoUrl": "/api/premios/9d3e5c1a-7b44-4c1e-a0f2-5b6c7d8e9f01/foto?v=4fa91c2e"
+      },
+      {
+        "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+        "nombre": "Vale de compras",
+        "cantidad": 3,
+        "orden": 2,
+        "fotoUrl": null
+      }
+    ],
+    "resumen": { "premios": 2, "lugares": 4, "elegibles": 87 }
+  }
+}
+```
+
+Títulos y mensajes de éxito (para los toasts): crear rifa `Rifa creada` / `La rifa quedó en borrador.`; editar `Rifa guardada`; estado `Estado actualizado` / `La rifa quedó <estado>.`; borrar `Rifa eliminada`; crear premio `Premio agregado`; editar `Premio guardado`; borrar `Premio eliminado`; orden `Orden guardado`; foto `Foto guardada` / `Foto eliminada`.
+
+### Errores
+
+| Status | `title` | `message` | Cuándo | `data` |
+|---|---|---|---|---|
+| 400 | `Datos inválidos` | `Revisa los campos marcados.` | Body, query o ids con problemas. El orden con un id que falta, sobra o se repite da `path: "premioIds"` / `Mandá exactamente los premios de la rifa, sin repetir ninguno.` Sin archivo `foto`: `path: "foto"`. | `[{ path, message }]` |
+| 404 | `Evento no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `eventoId` inexistente. | `null` |
+| 404 | `Rifa no encontrada` | `Puede que la hayan eliminado. Actualizá la lista.` | `rifaId` inexistente. | `null` |
+| 404 | `Premio no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `premioId` inexistente. | `null` |
+| 404 | `El premio no tiene foto` | `Subí una foto para este premio.` | Solo `GET /api/premios/:premioId/foto` sin foto (o con el archivo perdido). | `null` |
+| 409 | `La rifa está cerrada` | `Volvé a abrirla para cambiar el inventario.` | Cualquier cambio de datos, premios, orden o foto en una rifa `cerrada` (no el estado). | `null` |
+| 413 | `Foto muy pesada` | `La foto supera los 15 MB.` | Foto de más de 15 MB. | `null` |
+| 415 | `Formato no soportado` | `Solo se pueden subir fotos JPEG, PNG o WebP.` | El archivo no es una imagen JPEG, PNG o WebP legible. | `null` |
+
+### Datos de prueba y modo mocks
+
+- Cookie del Admin (login con `ADMIN_INITIAL_*`, ver "Probar a mano" de la fase 1 de la feature 3) y un evento; para que `elegibles` sea mayor que 0, marcar presentes a participantes del evento.
+- En mocks (MSW): el ejemplo de arriba, la lista, los `409` de rifa cerrada y los `400`/`415`.
+
+### Probar a mano
+
+```bash
+curl -i -c cookies.txt -H 'content-type: application/json' -d '{"username":"<usuario>","password":"<clave>"}' http://localhost:3000/api/auth/login
+A=http://localhost:3000/api
+curl -b cookies.txt $A/eventos/<eventoId>/rifas
+curl -b cookies.txt -H 'content-type: application/json' -d '{"nombre":"Rifa de cierre"}' $A/eventos/<eventoId>/rifas
+curl -b cookies.txt $A/rifas/<rifaId>
+curl -b cookies.txt -X PATCH -H 'content-type: application/json' -d '{"descripcion":"Premios de los patrocinadores"}' $A/rifas/<rifaId>
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"estado":"abierta"}' $A/rifas/<rifaId>/estado
+curl -b cookies.txt -H 'content-type: application/json' -d '{"nombre":"Smart TV","cantidad":1}' $A/rifas/<rifaId>/premios
+curl -b cookies.txt -X PATCH -H 'content-type: application/json' -d '{"cantidad":2}' $A/premios/<premioId>
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"premioIds":["<premioId1>","<premioId2>"]}' $A/rifas/<rifaId>/premios/orden
+curl -b cookies.txt -X PUT -F foto=@premio.jpg $A/premios/<premioId>/foto
+curl -b cookies.txt -o premio.jpg $A/premios/<premioId>/foto
+curl -b cookies.txt -X DELETE $A/premios/<premioId>/foto
+curl -b cookies.txt -X DELETE $A/premios/<premioId>
+curl -b cookies.txt -X DELETE $A/rifas/<rifaId>
+```

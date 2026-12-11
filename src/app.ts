@@ -6,7 +6,7 @@ import { env } from './config/env.js';
 import { createCoreRouter, type CoreRouterOptions, type ImportManagerOptions } from './modules/core/index.js';
 import { isImportRequest } from './modules/core/event-participant-routes.js';
 import { createPhotosRouter } from './modules/photos/index.js';
-import { rafflesRouter } from './modules/raffles/index.js';
+import { createRafflesRouter } from './modules/raffles/index.js';
 import { errorHandler } from './shared/http/error-handler.js';
 import { notFoundHandler } from './shared/http/not-found.js';
 import { requestId } from './shared/http/request-id.js';
@@ -48,7 +48,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     const api = express.Router();
     api.use(createCoreRouter({ import: options.importOptions, limits: options.limits }));
     api.use(createPhotosRouter());
-    api.use(rafflesRouter);
+    api.use(createRafflesRouter());
     for (const router of options.extraRouters ?? []) {
         api.use(router);
     }

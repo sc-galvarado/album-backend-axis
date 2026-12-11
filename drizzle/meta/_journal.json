@@ -64,6 +64,13 @@
       "when": 1796999088684,
       "tag": "0008_album_changes_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797024912236,
+      "tag": "0009_rifas",
+      "breakpoints": true
     }
   ]
 }

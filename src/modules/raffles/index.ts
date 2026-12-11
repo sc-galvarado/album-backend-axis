@@ -1,4 +1,5 @@
-import { Router } from 'express';
-
-/** Router del módulo. Todavía vacío: se llena en las features de raffles. */
-export const rafflesRouter = Router();
+/**
+ * Módulo Rifas: rifas de un evento y su inventario de premios (y en las fases siguientes: bloques, sorteos y ganadores).
+ * Solo importa de Core, y solo a través de `core/index.ts`.
+ */
+export { createRafflesRouter } from './routes.js';

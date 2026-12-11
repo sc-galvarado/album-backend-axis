@@ -6,6 +6,7 @@ export { createCoreRouter, type CoreRouterOptions } from './routes.js';
 export { isAdminRequest, requireAdmin } from './require-admin.js';
 export { participantNotFound, requireParticipant } from './require-participant.js';
 export {
+    countPresentNotExcluded,
     getEventSlug,
     getParticipantAuthors,
     getParticipantAuthorsWithTicket,

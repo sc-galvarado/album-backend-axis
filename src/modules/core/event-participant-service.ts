@@ -17,6 +17,7 @@ import {
     setExclusion,
     summarizeParticipants,
     updateContactFields,
+    countPresentNotExcludedRows,
     type ParticipantEventRow,
     type ParticipantWithContact
 } from './event-participant-repository.js';
@@ -256,6 +257,11 @@ export async function resolveEventEntryById(contactId: string, eventId: string):
 /** El slug público de un evento (para nombrar archivos), o `null` si ya no existe. */
 export async function getEventSlug(eventId: string): Promise<string | null> {
     return (await findEventById(eventId))?.slug ?? null;
+}
+
+/** Presentes no excluidos del evento: la base de los elegibles de una rifa (Rifas les resta los ganadores). */
+export async function countPresentNotExcluded(eventId: string): Promise<number> {
+    return countPresentNotExcludedRows(eventId);
 }
 
 /** Entrar a un evento: el evento con el boleto de la persona. */

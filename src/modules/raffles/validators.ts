@@ -1,0 +1,138 @@
+import { z } from 'zod';
+
+/* ------------------------------- Feature 4, fase 1: rifas e inventario ------------------------------- */
+
+export const RAFFLE_NAME_MESSAGE = 'Escribí el nombre de la rifa (3 a 120 caracteres).';
+export const RAFFLE_DESCRIPTION_MESSAGE = 'La descripción admite hasta 500 caracteres.';
+export const RAFFLE_DATE_MESSAGE = 'Elegí la fecha de la rifa.';
+export const RAFFLE_STATE_MESSAGE = 'El estado tiene que ser borrador, abierta o cerrada.';
+export const PRIZE_NAME_MESSAGE = 'Escribí el nombre del premio (2 a 120 caracteres).';
+export const PRIZE_QUANTITY_MESSAGE = 'La cantidad tiene que ser un número entero entre 1 y 1000.';
+export const PRIZE_ORDER_MESSAGE = 'Mandá exactamente los premios de la rifa, sin repetir ninguno.';
+export const PRIZE_PHOTO_MESSAGE = 'Subí una foto JPEG, PNG o WebP en el campo foto.';
+export const ESTADOS_RIFA = ['borrador', 'abierta', 'cerrada'] as const;
+export const PRIZE_QUANTITY_MAX = 1000;
+export const MAX_PRIZE_PHOTO_BYTES = 15 * 1024 * 1024;
+export const PRIZE_PHOTO_SIDE = 800;
+
+const nameSchema = z
+    .string({ message: RAFFLE_NAME_MESSAGE })
+    .trim()
+    .min(3, { message: RAFFLE_NAME_MESSAGE })
+    .max(120, { message: RAFFLE_NAME_MESSAGE });
+
+/** Descripción opcional: recortada; vacía se guarda como `null`. */
+const descriptionSchema = z
+    .string({ message: RAFFLE_DESCRIPTION_MESSAGE })
+    .trim()
+    .max(500, { message: RAFFLE_DESCRIPTION_MESSAGE })
+    .transform((value) => (value === '' ? null : value))
+    .nullable();
+
+/** `YYYY-MM-DD` y que sea una fecha real del calendario. */
+const dateSchema = z
+    .string({ message: RAFFLE_DATE_MESSAGE })
+    .regex(/^\d{4}-\d{2}-\d{2}$/, { message: RAFFLE_DATE_MESSAGE })
+    .refine(
+        (value) => {
+            const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+            const date = new Date(Date.UTC(y, m - 1, d));
+            return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+        },
+        { message: RAFFLE_DATE_MESSAGE }
+    );
+
+const prizeNameSchema = z
+    .string({ message: PRIZE_NAME_MESSAGE })
+    .trim()
+    .min(2, { message: PRIZE_NAME_MESSAGE })
+    .max(120, { message: PRIZE_NAME_MESSAGE });
+
+const quantitySchema = z
+    .number({ message: PRIZE_QUANTITY_MESSAGE })
+    .int({ message: PRIZE_QUANTITY_MESSAGE })
+    .min(1, { message: PRIZE_QUANTITY_MESSAGE })
+    .max(PRIZE_QUANTITY_MAX, { message: PRIZE_QUANTITY_MESSAGE });
+
+/** Params de las rutas. */
+export const eventoRifasParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
+export const rifaParamsSchema = z.object({ rifaId: z.uuid({ message: 'El id de la rifa no es válido.' }) });
+export const premioParamsSchema = z.object({ premioId: z.uuid({ message: 'El id del premio no es válido.' }) });
+
+/** Body de POST /api/eventos/:eventoId/rifas (sin `fecha` se usa la del evento). */
+export const crearRifaBodySchema = z.object({
+    nombre: nameSchema,
+    descripcion: descriptionSchema.optional(),
+    fecha: dateSchema.optional()
+});
+export type CrearRifaBody = z.output<typeof crearRifaBodySchema>;
+
+/** Body de PATCH /api/rifas/:rifaId */
+export const editarRifaBodySchema = z.object({
+    nombre: nameSchema.optional(),
+    descripcion: descriptionSchema.optional(),
+    fecha: dateSchema.optional()
+});
+export type EditarRifaBody = z.output<typeof editarRifaBodySchema>;
+
+/** Body de PUT /api/rifas/:rifaId/estado */
+export const estadoRifaBodySchema = z.object({
+    estado: z.enum(ESTADOS_RIFA, { message: RAFFLE_STATE_MESSAGE })
+});
+export type EstadoRifa = (typeof ESTADOS_RIFA)[number];
+
+/** Body de POST /api/rifas/:rifaId/premios */
+export const crearPremioBodySchema = z.object({ nombre: prizeNameSchema, cantidad: quantitySchema });
+
+/** Body de PATCH /api/premios/:premioId */
+export const editarPremioBodySchema = z.object({
+    nombre: prizeNameSchema.optional(),
+    cantidad: quantitySchema.optional()
+});
+
+/** Body de PUT /api/rifas/:rifaId/premios/orden (exactamente los premios de la rifa; el orden lo da la posición). */
+export const ordenPremiosBodySchema = z.object({
+    premioIds: z.array(z.uuid({ message: PRIZE_ORDER_MESSAGE }), { message: PRIZE_ORDER_MESSAGE })
+});
+
+/** La rifa en las respuestas del Admin (un solo serializador). */
+export const rifaSchema = z.object({
+    id: z.uuid(),
+    nombre: z.string(),
+    descripcion: z.string().nullable(),
+    fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    estado: z.enum(ESTADOS_RIFA),
+    premios: z.number().int().min(0),
+    lugares: z.number().int().min(0)
+});
+export type Rifa = z.infer<typeof rifaSchema>;
+
+export const premioSchema = z.object({
+    id: z.uuid(),
+    nombre: z.string(),
+    cantidad: z.number().int().min(1),
+    orden: z.number().int().min(1),
+    fotoUrl: z.string().nullable()
+});
+export type Premio = z.infer<typeof premioSchema>;
+
+/** `data` de cada respuesta. */
+export const rifasDataSchema = z.object({ rifas: z.array(rifaSchema) });
+export const rifaDataSchema = z.object({ rifa: rifaSchema });
+export const detalleRifaDataSchema = z.object({
+    rifa: rifaSchema,
+    evento: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), slug: z.string() }),
+    premios: z.array(premioSchema),
+    resumen: z.object({
+        premios: z.number().int().min(0),
+        lugares: z.number().int().min(0),
+        elegibles: z.number().int().min(0)
+    })
+});
+export const premioDataSchema = z.object({ premio: premioSchema });
+export const premiosDataSchema = z.object({ premios: z.array(premioSchema) });
+export type RifasData = z.infer<typeof rifasDataSchema>;
+export type RifaData = z.infer<typeof rifaDataSchema>;
+export type DetalleRifaData = z.infer<typeof detalleRifaDataSchema>;
+export type PremioData = z.infer<typeof premioDataSchema>;
+export type PremiosData = z.infer<typeof premiosDataSchema>;

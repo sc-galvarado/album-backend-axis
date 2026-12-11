@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { contacts, eventParticipants, events, type Contact, type EventParticipantRow } from './schema.js';
 import { escapeLike, pgErrorCode, PG_UNIQUE_VIOLATION } from '../../shared/db/pg-errors.js';
@@ -410,4 +410,19 @@ export async function listParticipantNames(
         .innerJoin(contacts, eq(contacts.id, eventParticipants.contactId))
         .where(inArray(eventParticipants.id, participantIds));
     return new Map(rows.map((row) => [row.id, { name: row.name, ticketNumber: row.ticketNumber }]));
+}
+
+/** Cuántos participantes del evento están presentes y no están excluidos (la base de los elegibles de una rifa). */
+export async function countPresentNotExcludedRows(eventId: string): Promise<number> {
+    const [row] = await db
+        .select({ total: count() })
+        .from(eventParticipants)
+        .where(
+            and(
+                eq(eventParticipants.eventId, eventId),
+                eq(eventParticipants.attendance, 'presente'),
+                isNull(eventParticipants.excludedAt)
+            )
+        );
+    return row?.total ?? 0;
 }

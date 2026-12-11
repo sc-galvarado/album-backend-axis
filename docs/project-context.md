@@ -235,12 +235,14 @@ _Decididas para la feature 3 (2026-12-10):_
 - **Subidas idempotentes:** el frontend manda un ID por archivo (UUID); un reintento con el mismo ID devuelve la foto ya guardada.
 - **Límites de subida:** solo fotos (JPEG, PNG, WebP), 15 MB por archivo como tope del servidor (el navegador ya las achica), hasta `MAX_PHOTOS_PER_UPLOAD` por vez.
 
+_Decididas para la feature 4 (2026-12-11):_
+- **Premios dentro del bloque:** el sorteo elige al azar los N ganadores **y reparte al azar los premios del bloque entre ellos** (todo con `crypto.randomInt`, en la misma transacción). El orden del bloque no decide quién gana qué; la tómbola muestra las bolas en el orden de salida, cada una con el premio que le tocó.
+- **Ganador que no se presenta:** no se registra nada; el premio queda asignado y el Admin lo resuelve fuera del sistema. Por eso se pasa lista antes de sortear.
+- **Control de la pantalla de sorteo:** desde la misma computadora que proyecta (teclado o control de presentaciones). Sin control remoto ni tiempo real.
+- **Estados de la rifa:** `borrador` (se arma; no se sortea), `abierta` (se puede sortear) y `cerrada` (ya no se sortea; solo resultados). Los cambia el Admin; una cerrada se puede volver a abrir.
+
 _Siguen pendientes:_
 - **Nombre distinto para una identidad existente:** ¿se conserva el nombre guardado o se actualiza con el último?
-- **Rifas:**
-  - **Asignación del premio dentro del bloque:** ¿el primer número que sale gana el primer premio del bloque (en el orden del bloque), o los premios se reparten al azar entre los N ganadores? El mockup usa el orden del bloque.
-  - ¿Hace falta registrar "no se presentó" y volver a sortear ese lugar?
-  - ¿La pantalla proyectada se controla desde la misma computadora, o el Admin la maneja desde su celular (control remoto por tiempo real)?
 
 ## Convenciones
 - API REST con respuestas JSON. **Todas las respuestas usan las clases `ApiResponse` y `ApiError`** de `src/shared/http/api-response.ts` (el código fuente es fijo, ver la especificación de la feature 1, fase 1):

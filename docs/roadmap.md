@@ -40,13 +40,13 @@ Depende de la feature 2 (la lista del evento decide quién ve y sube). Decisione
 | 4. Presentación | Slideshow a pantalla completa de las fotos visibles (de la más vieja a la más nueva, en bucle, 7 s por foto), con descripción y autor. Las nuevas se muestran enseguida y las ocultas o eliminadas salen al instante (SSE existentes). La abre el Admin desde el panel en una pestaña nueva (`/admin/presentacion/<id>`, sin registrar la computadora) y los participantes desde el álbum. Teclado y control de presentaciones. | `feature-3-fase-4-presentacion*.md` | ✅ 2026-12-11 (e2e escrito, sin correr) |
 | 5. Publicación con HTTPS | La app detrás del proxy de TI en `https://momentos-que-nos-unen.uno-ca.com`: el nginx del frontend acepta `X-Forwarded-For`/`X-Forwarded-Proto` solo del proxy (`TRUSTED_PROXY_CIDR`) y le pasa al backend la IP real y `https` (cookie `Secure`, límites por teléfono), HSTS solo en HTTPS, log con la IP del proxy. Límite de registros configurable (`REGISTRO_MAX_POR_MINUTO`). Apagado ordenado (cierra SSE y ZIP en curso). | `feature-3-fase-5-https*.md` | ✅ 2026-12-11 (falta configurar Portainer y la IP del proxy de TI) |
 
-## Feature 4: Rifas por evento 💡
+## Feature 4: Rifas por evento 🔨
 
-Depende de la feature 2 (eventos y participantes), no de Fotos.
+Depende de la feature 2 (eventos y participantes), no de Fotos. Decisiones (2026-12-11): los premios del bloque se reparten al azar entre los ganadores, un ganador que no se presenta no se registra, la pantalla de sorteo se maneja desde la misma computadora y la rifa tiene estados `borrador` / `abierta` / `cerrada`. Ver "Decisiones pendientes" en `docs/project-context.md`.
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
-| 1. Rifas e inventario | Crear rifas dentro de un evento (`/admin/rifas`) y su inventario de premios (nombre, foto, cantidad, orden). | 💡 |
+| 1. Rifas e inventario | Crear rifas dentro de un evento (`/admin/rifas`, con selector de evento) con estado, y su inventario de premios en `/admin/rifas/$id/bloques` (nombre, foto, cantidad, orden con ▲▼). Elegibles del evento. Specs: `feature-4-fase-1-rifas*.md`. | 🔨 en `dev` 2026-12-11 |
 | 2. Bloques | `/admin/rifas/$id/bloques`: agrupar los lugares en bloques y ordenarlos. Cantidad de elegibles del evento. | 💡 |
 | 3. Sorteo | Sorteo transaccional de un bloque completo entre los presentes del evento (nadie gana dos veces en el evento, ningún bloque se sortea dos veces) y pantalla `/sorteo/$rifaId` con la tómbola (bolas con el número de boleto). | 💡 |
 | 4. Resultados y ganadores | Ganadores por bloque con premio y hora, inventario sin sortear, y ganadores en Participantes (filtro y vista por evento). | 💡 |
