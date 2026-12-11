@@ -235,7 +235,14 @@ describe('detalle y resumen', () => {
         await newPremio(rifa.id, 'Vale de compras', 3);
 
         const data = await detalle(rifa.id);
-        expect(data.resumen).toEqual({ premios: 2, lugares: 4, elegibles: 2 });
+        expect(data.resumen).toEqual({
+            premios: 2,
+            lugares: 4,
+            elegibles: 2,
+            bloques: 0,
+            sorteados: 0,
+            sinAsignar: 4
+        });
         expect(data.rifa).toMatchObject({ premios: 2, lugares: 4 });
         expect(data.evento).toMatchObject({ id: event.id, slug: event.slug, fecha: '2027-05-01' });
         expect(data.premios.map((p) => [p.nombre, p.cantidad, p.orden, p.fotoUrl])).toEqual([

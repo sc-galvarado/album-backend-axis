@@ -47,7 +47,7 @@ Depende de la feature 2 (eventos y participantes), no de Fotos. Decisiones (2026
 | Fase | Qué incluye | Estado |
 |---|---|---|
 | 1. Rifas e inventario | Crear rifas dentro de un evento (`/admin/rifas`, con selector de evento) con estado, y su inventario de premios en `/admin/rifas/$id/bloques` (nombre, foto, cantidad, orden con ▲▼). Elegibles del evento. Specs: `feature-4-fase-1-rifas*.md`. | 🔨 en `dev` 2026-12-11 |
-| 2. Bloques | `/admin/rifas/$id/bloques`: agrupar los lugares en bloques y ordenarlos. Cantidad de elegibles del evento. | 💡 |
+| 2. Bloques | `/admin/rifas/$id/bloques`: un lugar por unidad de premio, dividir automáticamente, mover lugares (tocando o arrastrando), crear, borrar y reordenar bloques, aviso si un bloque supera a los elegibles. Specs: `feature-4-fase-2-bloques*.md`. | 🔨 en `dev` 2026-12-11 |
 | 3. Sorteo | Sorteo transaccional de un bloque completo entre los presentes del evento (nadie gana dos veces en el evento, ningún bloque se sortea dos veces) y pantalla `/sorteo/$rifaId` con la tómbola (bolas con el número de boleto). | 💡 |
 | 4. Resultados y ganadores | Ganadores por bloque con premio y hora, inventario sin sortear, y ganadores en Participantes (filtro y vista por evento). | 💡 |
 

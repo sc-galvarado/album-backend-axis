@@ -14,29 +14,40 @@ import { absolutePath } from '../../shared/images/storage.js';
 import { requireAdmin } from '../core/index.js';
 import {
     cambiarEstado,
+    crearBloque,
     crearPremio,
     crearRifa,
     detalleRifa,
+    dividirBloques,
     editarPremio,
     editarRifa,
+    eliminarBloque,
+    eliminarLugar,
     eliminarPremio,
     eliminarRifa,
     guardarFotoPremio,
     listarRifas,
+    moverLugar,
     prizeHasNoPhoto,
     quitarFotoPremio,
+    reordenarBloques,
     reordenarPremios,
     rutaFotoPremio
 } from './service.js';
 import {
     MAX_PRIZE_PHOTO_BYTES,
     PRIZE_PHOTO_MESSAGE,
+    bloqueParamsSchema,
     crearPremioBodySchema,
     crearRifaBodySchema,
+    dividirBodySchema,
     editarPremioBodySchema,
     editarRifaBodySchema,
     estadoRifaBodySchema,
     eventoRifasParamsSchema,
+    lugarParamsSchema,
+    moverLugarBodySchema,
+    ordenBloquesBodySchema,
     ordenPremiosBodySchema,
     premioParamsSchema,
     rifaParamsSchema,
@@ -107,7 +118,7 @@ async function sendPrizeImage(premioId: string, res: Response, next: NextFunctio
 export function createRafflesRouter(): Router {
     const router = Router();
     // Solo sobre las rutas del módulo: un `use` sin ruta tomaría todo `/api` (el 404 y los routers siguientes).
-    router.use(['/eventos/:eventoId/rifas', '/rifas', '/premios'], requireAdmin);
+    router.use(['/eventos/:eventoId/rifas', '/rifas', '/premios', '/bloques', '/lugares'], requireAdmin);
 
     router.get('/eventos/:eventoId/rifas', validate({ params: eventoRifasParamsSchema }), async (req, res) => {
         const rifas = await listarRifas(req.params.eventoId);
@@ -213,6 +224,49 @@ export function createRafflesRouter(): Router {
         validate({ params: premioParamsSchema }),
         (req, res, next) => void sendPrizeImage(req.params.premioId, res, next)
     );
+
+    /* ------------------------------- Bloques y lugares (fase 2): todos responden el detalle ------------------------------- */
+
+    router.post(
+        '/rifas/:rifaId/bloques/dividir',
+        validate({ params: rifaParamsSchema, body: dividirBodySchema }),
+        async (req, res) => {
+            const data = await dividirBloques(req.params.rifaId, req.body.tamano);
+            ok<DetalleRifaData>(res, 200, 'Bloques armados', 'Repartimos los lugares en bloques.', data);
+        }
+    );
+
+    router.post('/rifas/:rifaId/bloques', validate({ params: rifaParamsSchema }), async (req, res) => {
+        ok<DetalleRifaData>(res, 200, 'Bloque agregado', 'El bloque quedó al final.', await crearBloque(req.params.rifaId));
+    });
+
+    router.put(
+        '/rifas/:rifaId/bloques/orden',
+        validate({ params: rifaParamsSchema, body: ordenBloquesBodySchema }),
+        async (req, res) => {
+            const data = await reordenarBloques(req.params.rifaId, req.body.bloqueIds);
+            ok<DetalleRifaData>(res, 200, 'Orden guardado', 'Guardamos el orden de los bloques.', data);
+        }
+    );
+
+    router.delete('/bloques/:bloqueId', validate({ params: bloqueParamsSchema }), async (req, res) => {
+        const data = await eliminarBloque(req.params.bloqueId);
+        ok<DetalleRifaData>(res, 200, 'Bloque eliminado', 'Sus lugares quedaron sin asignar.', data);
+    });
+
+    router.put(
+        '/lugares/:lugarId/bloque',
+        validate({ params: lugarParamsSchema, body: moverLugarBodySchema }),
+        async (req, res) => {
+            const data = await moverLugar(req.params.lugarId, req.body.bloqueId);
+            ok<DetalleRifaData>(res, 200, 'Lugar movido', 'Guardamos el cambio.', data);
+        }
+    );
+
+    router.delete('/lugares/:lugarId', validate({ params: lugarParamsSchema }), async (req, res) => {
+        const data = await eliminarLugar(req.params.lugarId);
+        ok<DetalleRifaData>(res, 200, 'Lugar eliminado', 'Bajamos la cantidad del premio.', data);
+    });
 
     return router;
 }

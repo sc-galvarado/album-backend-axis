@@ -1,4 +1,4 @@
-import { check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { events } from '../core/index.js';
 
@@ -55,3 +55,49 @@ export const rafflePrizes = pgTable(
 );
 
 export type RafflePrizeRow = typeof rafflePrizes.$inferSelect;
+
+/** Estados de un bloque: `pendiente` (se puede cambiar) o `sorteado` (intocable). */
+export const blockStatus = pgEnum('raffle_block_status', ['pendiente', 'sorteado']);
+
+/** Bloques de una rifa: conjuntos de lugares que se sortean juntos. `position` es 1..n, único por rifa. */
+export const raffleBlocks = pgTable(
+    'raffle_blocks',
+    {
+        id: uuid('id').primaryKey().defaultRandom(),
+        raffleId: uuid('raffle_id')
+            .notNull()
+            .references(() => raffles.id, { onDelete: 'cascade' }),
+        position: integer('position').notNull(),
+        status: blockStatus('status').notNull().default('pendiente'),
+        drawnAt: timestamp('drawn_at', { withTimezone: true }),
+        createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+    },
+    (table) => [unique('raffle_blocks_raffle_position_unique').on(table.raffleId, table.position)]
+);
+
+export type RaffleBlockRow = typeof raffleBlocks.$inferSelect;
+
+/**
+ * Un lugar por unidad de cada premio (`raffle_prizes.quantity` = cantidad de lugares del premio). `block_id` nulo
+ * quiere decir "sin asignar". Borrar un bloque pendiente deja sus lugares sin asignar (`set null`).
+ */
+export const raffleSlots = pgTable(
+    'raffle_slots',
+    {
+        id: uuid('id').primaryKey().defaultRandom(),
+        raffleId: uuid('raffle_id')
+            .notNull()
+            .references(() => raffles.id, { onDelete: 'cascade' }),
+        prizeId: uuid('prize_id')
+            .notNull()
+            .references(() => rafflePrizes.id, { onDelete: 'cascade' }),
+        blockId: uuid('block_id').references((): AnyPgColumn => raffleBlocks.id, { onDelete: 'set null' })
+    },
+    (table) => [
+        index('raffle_slots_raffle_idx').on(table.raffleId),
+        index('raffle_slots_prize_idx').on(table.prizeId),
+        index('raffle_slots_block_idx').on(table.blockId)
+    ]
+);
+
+export type RaffleSlotRow = typeof raffleSlots.$inferSelect;

@@ -11,6 +11,10 @@ export const PRIZE_QUANTITY_MESSAGE = 'La cantidad tiene que ser un número ente
 export const PRIZE_ORDER_MESSAGE = 'Mandá exactamente los premios de la rifa, sin repetir ninguno.';
 export const PRIZE_PHOTO_MESSAGE = 'Subí una foto JPEG, PNG o WebP en el campo foto.';
 export const ESTADOS_RIFA = ['borrador', 'abierta', 'cerrada'] as const;
+export const ESTADOS_BLOQUE = ['pendiente', 'sorteado'] as const;
+export const BLOCK_SIZE_MESSAGE = 'El tamaño del bloque tiene que ser un número entero entre 1 y 100.';
+export const BLOCK_ORDER_MESSAGE = 'Mandá exactamente los bloques pendientes, sin repetir ninguno.';
+export const SLOT_BLOCK_MESSAGE = 'Mandá el id del bloque o null para dejar el lugar sin asignar.';
 export const PRIZE_QUANTITY_MAX = 1000;
 export const MAX_PRIZE_PHOTO_BYTES = 15 * 1024 * 1024;
 export const PRIZE_PHOTO_SIDE = 800;
@@ -95,6 +99,29 @@ export const ordenPremiosBodySchema = z.object({
     premioIds: z.array(z.uuid({ message: PRIZE_ORDER_MESSAGE }), { message: PRIZE_ORDER_MESSAGE })
 });
 
+/** Params de las rutas de bloques y lugares. */
+export const bloqueParamsSchema = z.object({ bloqueId: z.uuid({ message: 'El id del bloque no es válido.' }) });
+export const lugarParamsSchema = z.object({ lugarId: z.uuid({ message: 'El id del lugar no es válido.' }) });
+
+/** Body de POST /api/rifas/:rifaId/bloques/dividir */
+export const dividirBodySchema = z.object({
+    tamano: z
+        .number({ message: BLOCK_SIZE_MESSAGE })
+        .int({ message: BLOCK_SIZE_MESSAGE })
+        .min(1, { message: BLOCK_SIZE_MESSAGE })
+        .max(100, { message: BLOCK_SIZE_MESSAGE })
+});
+
+/** Body de PUT /api/rifas/:rifaId/bloques/orden (exactamente los bloques pendientes; van después de los sorteados). */
+export const ordenBloquesBodySchema = z.object({
+    bloqueIds: z.array(z.uuid({ message: BLOCK_ORDER_MESSAGE }), { message: BLOCK_ORDER_MESSAGE })
+});
+
+/** Body de PUT /api/lugares/:lugarId/bloque (`null` lo deja sin asignar). */
+export const moverLugarBodySchema = z.object({
+    bloqueId: z.uuid({ message: SLOT_BLOCK_MESSAGE }).nullable()
+});
+
 /** La rifa en las respuestas del Admin (un solo serializador). */
 export const rifaSchema = z.object({
     id: z.uuid(),
@@ -107,26 +134,50 @@ export const rifaSchema = z.object({
 });
 export type Rifa = z.infer<typeof rifaSchema>;
 
+/** `enBloques` y `libres` suman `cantidad`: los lugares del premio que están en un bloque y los que no. */
 export const premioSchema = z.object({
     id: z.uuid(),
     nombre: z.string(),
     cantidad: z.number().int().min(1),
     orden: z.number().int().min(1),
-    fotoUrl: z.string().nullable()
+    fotoUrl: z.string().nullable(),
+    enBloques: z.number().int().min(0),
+    libres: z.number().int().min(0)
 });
 export type Premio = z.infer<typeof premioSchema>;
 
 /** `data` de cada respuesta. */
 export const rifasDataSchema = z.object({ rifas: z.array(rifaSchema) });
 export const rifaDataSchema = z.object({ rifa: rifaSchema });
+/** Un lugar: una unidad de un premio. Dentro de un bloque no tiene orden (los premios se reparten al azar). */
+export const lugarSchema = z.object({ id: z.uuid(), premioId: z.uuid() });
+export type Lugar = z.infer<typeof lugarSchema>;
+
+/** `siguiente` es `true` solo en el primer bloque pendiente. Los lugares van agrupados por el orden del inventario. */
+export const bloqueSchema = z.object({
+    id: z.uuid(),
+    numero: z.number().int().min(1),
+    estado: z.enum(ESTADOS_BLOQUE),
+    sorteadoEn: z.iso.datetime().nullable(),
+    lugares: z.array(lugarSchema),
+    siguiente: z.boolean()
+});
+export type Bloque = z.infer<typeof bloqueSchema>;
+
+/** `data` de GET /api/rifas/:rifaId y de todas las operaciones de bloques y lugares. */
 export const detalleRifaDataSchema = z.object({
     rifa: rifaSchema,
     evento: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), slug: z.string() }),
     premios: z.array(premioSchema),
+    bloques: z.array(bloqueSchema),
+    sinAsignar: z.array(lugarSchema),
     resumen: z.object({
         premios: z.number().int().min(0),
         lugares: z.number().int().min(0),
-        elegibles: z.number().int().min(0)
+        elegibles: z.number().int().min(0),
+        bloques: z.number().int().min(0),
+        sorteados: z.number().int().min(0),
+        sinAsignar: z.number().int().min(0)
     })
 });
 export const premioDataSchema = z.object({ premio: premioSchema });

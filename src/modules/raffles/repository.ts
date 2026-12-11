@@ -1,6 +1,15 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { rafflePrizes, raffles, type RafflePrizeRow, type RaffleRow } from './schema.js';
+import {
+    rafflePrizes,
+    raffleBlocks,
+    raffleSlots,
+    raffles,
+    type RaffleBlockRow,
+    type RafflePrizeRow,
+    type RaffleRow,
+    type RaffleSlotRow
+} from './schema.js';
 import type { EstadoRifa } from './validators.js';
 
 /** Una transacción de Drizzle. */
@@ -123,5 +132,133 @@ export async function applyPrizeOrder(tx: Tx, raffleId: string, orderedIds: stri
             .update(rafflePrizes)
             .set({ position: index + 1 })
             .where(and(eq(rafflePrizes.id, id), eq(rafflePrizes.raffleId, raffleId)));
+    }
+}
+
+/* ------------------------------- Lugares ------------------------------- */
+
+export type SlotCounts = { enBloques: number; libres: number };
+
+/** Lugares de cada premio de la rifa: cuántos están en un bloque y cuántos sin asignar. */
+export async function slotCountsByPrize(raffleId: string, executor: Executor = db): Promise<Map<string, SlotCounts>> {
+    const rows = await executor
+        .select({
+            prizeId: raffleSlots.prizeId,
+            enBloques: sql<number>`(count(*) filter (where ${raffleSlots.blockId} is not null))::int`,
+            libres: sql<number>`(count(*) filter (where ${raffleSlots.blockId} is null))::int`
+        })
+        .from(raffleSlots)
+        .where(eq(raffleSlots.raffleId, raffleId))
+        .groupBy(raffleSlots.prizeId);
+    return new Map(rows.map((row) => [row.prizeId, { enBloques: row.enBloques, libres: row.libres }]));
+}
+
+/** Todos los lugares de la rifa, agrupados por el orden del inventario (posición del premio y después el id). */
+export async function listSlots(raffleId: string, executor: Executor = db): Promise<RaffleSlotRow[]> {
+    const rows = await executor
+        .select({ slot: raffleSlots })
+        .from(raffleSlots)
+        .innerJoin(rafflePrizes, eq(rafflePrizes.id, raffleSlots.prizeId))
+        .where(eq(raffleSlots.raffleId, raffleId))
+        .orderBy(asc(rafflePrizes.position), asc(raffleSlots.id));
+    return rows.map((row) => row.slot);
+}
+
+export async function findSlot(slotId: string, executor: Executor = db): Promise<RaffleSlotRow | null> {
+    const [row] = await executor.select().from(raffleSlots).where(eq(raffleSlots.id, slotId)).limit(1);
+    return row ?? null;
+}
+
+export async function insertSlots(tx: Tx, raffleId: string, prizeId: string, amount: number): Promise<void> {
+    if (amount <= 0) return;
+    await tx.insert(raffleSlots).values(Array.from({ length: amount }, () => ({ raffleId, prizeId })));
+}
+
+/** Cuántos lugares del premio están sin asignar. */
+export async function countFreeSlots(tx: Tx, prizeId: string): Promise<number> {
+    const [row] = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(raffleSlots)
+        .where(and(eq(raffleSlots.prizeId, prizeId), isNull(raffleSlots.blockId)));
+    return row?.total ?? 0;
+}
+
+/** Borra `amount` lugares sin asignar del premio. */
+export async function deleteFreeSlots(tx: Tx, prizeId: string, amount: number): Promise<void> {
+    if (amount <= 0) return;
+    const ids = await tx
+        .select({ id: raffleSlots.id })
+        .from(raffleSlots)
+        .where(and(eq(raffleSlots.prizeId, prizeId), isNull(raffleSlots.blockId)))
+        .orderBy(desc(raffleSlots.id))
+        .limit(amount);
+    if (ids.length === 0) return;
+    await tx.delete(raffleSlots).where(
+        inArray(
+            raffleSlots.id,
+            ids.map((row) => row.id)
+        )
+    );
+}
+
+/** ¿El premio tiene algún lugar en un bloque sorteado? */
+export async function prizeHasDrawnSlots(tx: Tx, prizeId: string): Promise<boolean> {
+    const [row] = await tx
+        .select({ id: raffleSlots.id })
+        .from(raffleSlots)
+        .innerJoin(raffleBlocks, eq(raffleBlocks.id, raffleSlots.blockId))
+        .where(and(eq(raffleSlots.prizeId, prizeId), eq(raffleBlocks.status, 'sorteado')))
+        .limit(1);
+    return row !== undefined;
+}
+
+export async function deleteSlotRow(tx: Tx, slotId: string): Promise<void> {
+    await tx.delete(raffleSlots).where(eq(raffleSlots.id, slotId));
+}
+
+export async function setSlotsBlock(tx: Tx, slotIds: string[], blockId: string | null): Promise<void> {
+    if (slotIds.length === 0) return;
+    await tx.update(raffleSlots).set({ blockId }).where(inArray(raffleSlots.id, slotIds));
+}
+
+/* ------------------------------- Bloques ------------------------------- */
+
+export async function listBlocks(raffleId: string, executor: Executor = db): Promise<RaffleBlockRow[]> {
+    return executor
+        .select()
+        .from(raffleBlocks)
+        .where(eq(raffleBlocks.raffleId, raffleId))
+        .orderBy(asc(raffleBlocks.position));
+}
+
+export async function findBlock(blockId: string, executor: Executor = db): Promise<RaffleBlockRow | null> {
+    const [row] = await executor.select().from(raffleBlocks).where(eq(raffleBlocks.id, blockId)).limit(1);
+    return row ?? null;
+}
+
+/** Crea un bloque pendiente en la posición dada. */
+export async function insertBlock(tx: Tx, raffleId: string, position: number): Promise<RaffleBlockRow> {
+    const [row] = await tx.insert(raffleBlocks).values({ raffleId, position }).returning();
+    if (row === undefined) throw new Error('No se pudo crear el bloque');
+    return row;
+}
+
+/** Borra bloques; sus lugares quedan sin asignar (`on delete set null`). */
+export async function deleteBlocks(tx: Tx, blockIds: string[]): Promise<void> {
+    if (blockIds.length === 0) return;
+    await tx.delete(raffleBlocks).where(inArray(raffleBlocks.id, blockIds));
+}
+
+/** Deja los bloques en el orden dado (posiciones 1..n), pasando antes por negativos por la restricción única. */
+export async function applyBlockOrder(tx: Tx, raffleId: string, orderedIds: string[]): Promise<void> {
+    await tx
+        .update(raffleBlocks)
+        .set({ position: sql`-${raffleBlocks.position}` })
+        .where(eq(raffleBlocks.raffleId, raffleId));
+    for (const [index, id] of orderedIds.entries()) {
+        await tx
+            .update(raffleBlocks)
+            .set({ position: index + 1 })
+            .where(and(eq(raffleBlocks.id, id), eq(raffleBlocks.raffleId, raffleId)));
     }
 }

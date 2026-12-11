@@ -3032,3 +3032,208 @@ curl -b cookies.txt -X DELETE $A/premios/<premioId>/foto
 curl -b cookies.txt -X DELETE $A/premios/<premioId>
 curl -b cookies.txt -X DELETE $A/rifas/<rifaId>
 ```
+
+
+## Feature 4, fase 2: bloques
+
+Pantalla del Admin: el **detalle de la rifa** gana la pestaña de bloques (repartir los lugares en bloques, mover lugares, crear, borrar y reordenar bloques). Módulo: `raffles`. Esta fase no incluye el sorteo, la pantalla de sorteo ni los ganadores (fases 3 y 4).
+
+### Reglas generales
+
+- **Todas las rutas son del Admin** (cookie, `requireAdmin`; el `401` se omite de las tablas). Los `400` de validación usan `Datos inválidos` con `path` en `data`: `rifaId`, `bloqueId`, `lugarId`, `tamano`, `bloqueIds`, `bloqueId`.
+- **Lugar:** cada **unidad** de un premio es un lugar. `premio.cantidad` es siempre igual a la cantidad de lugares de ese premio (el backend lo mantiene en la misma transacción). Un lugar está **sin asignar** (`bloqueId` null) o dentro de **un** bloque.
+- **Bloque:** un conjunto de lugares que se sortea junto en la fase 3. Estados: `pendiente` o `sorteado`. **Dentro de un bloque no hay orden**: en el sorteo los premios del bloque se reparten al azar entre los ganadores; el frontend muestra los lugares **agrupados por premio** (el orden del inventario). Lo que sí tiene orden es el de los **bloques**: `numero` 1..n. `siguiente` es `true` solo en el primer bloque pendiente (el que se va a sortear).
+- **Los bloques sorteados son intocables** y siempre quedan **antes** de los pendientes: no se pueden borrar, ni sacar ni meter lugares, ni reordenar. Cambia con la fase 3; en esta fase se marcan solo en la base (pruebas).
+- **Todas las operaciones de esta sección responden `200` con el detalle completo de la rifa** (la misma forma que `GET /api/rifas/:rifaId`): el frontend reemplaza su caché de una vez. Cada operación corre en una transacción con la rifa bloqueada, así que dos operaciones en paralelo no dejan lugares duplicados ni perdidos.
+- **Rifa `cerrada`:** todas estas operaciones (y los cambios de premios) responden el `409` `La rifa está cerrada` / `Volvé a abrirla para cambiar el inventario.` de la fase 1. El `GET` sigue funcionando.
+
+### Cambios en lo de la fase 1
+
+- **`Premio`** suma `enBloques` y `libres` (`enBloques + libres = cantidad`) en **todas** las respuestas que lo devuelven (detalle, crear, editar, orden, foto).
+- **`GET /api/rifas/:rifaId`** suma `bloques: Bloque[]` (en orden), `sinAsignar: Lugar[]` y, en `resumen`, `bloques`, `sorteados` y `sinAsignar` (`premios`, `lugares` y `elegibles` siguen igual). `rifa.lugares` y `resumen.lugares` son la cantidad total de lugares.
+- **`POST /api/rifas/:rifaId/premios`** crea también sus lugares (sin asignar).
+- **`PATCH /api/premios/:premioId`** con `cantidad`: **subir** agrega lugares sin asignar; **bajar** saca primero lugares sin asignar. Si no alcanzan: `409` `Hay lugares en bloques` / `Quitá <n> lugar(es) de "<premio>" de los bloques antes de bajar la cantidad.` (no cambia nada).
+- **`DELETE /api/premios/:premioId`** borra también sus lugares (los que estén en bloques pendientes salen del bloque). Si el premio tiene un lugar en un bloque **sorteado**: `409` `El premio ya se sorteó` / `Tiene lugares en un bloque sorteado.`
+- Las respuestas de crear, editar y borrar un premio **no** cambian de forma (siguen devolviendo `{ premio }` / `null`); para ver los bloques actualizados, volver a pedir el detalle.
+
+### Esquemas
+
+Copiados textual de `src/modules/raffles/validators.ts` (los de la fase 1 que no cambian están en la sección anterior).
+
+```ts
+export const ESTADOS_BLOQUE = ['pendiente', 'sorteado'] as const;
+
+export const BLOCK_SIZE_MESSAGE = 'El tamaño del bloque tiene que ser un número entero entre 1 y 100.';
+
+export const BLOCK_ORDER_MESSAGE = 'Mandá exactamente los bloques pendientes, sin repetir ninguno.';
+
+export const SLOT_BLOCK_MESSAGE = 'Mandá el id del bloque o null para dejar el lugar sin asignar.';
+
+/** Params de las rutas de bloques y lugares. */
+export const bloqueParamsSchema = z.object({ bloqueId: z.uuid({ message: 'El id del bloque no es válido.' }) });
+
+export const lugarParamsSchema = z.object({ lugarId: z.uuid({ message: 'El id del lugar no es válido.' }) });
+
+/** Body de POST /api/rifas/:rifaId/bloques/dividir */
+export const dividirBodySchema = z.object({
+    tamano: z
+        .number({ message: BLOCK_SIZE_MESSAGE })
+        .int({ message: BLOCK_SIZE_MESSAGE })
+        .min(1, { message: BLOCK_SIZE_MESSAGE })
+        .max(100, { message: BLOCK_SIZE_MESSAGE })
+});
+
+/** Body de PUT /api/rifas/:rifaId/bloques/orden (exactamente los bloques pendientes; van después de los sorteados). */
+export const ordenBloquesBodySchema = z.object({
+    bloqueIds: z.array(z.uuid({ message: BLOCK_ORDER_MESSAGE }), { message: BLOCK_ORDER_MESSAGE })
+});
+
+/** Body de PUT /api/lugares/:lugarId/bloque (`null` lo deja sin asignar). */
+export const moverLugarBodySchema = z.object({
+    bloqueId: z.uuid({ message: SLOT_BLOCK_MESSAGE }).nullable()
+});
+
+/** `enBloques` y `libres` suman `cantidad`: los lugares del premio que están en un bloque y los que no. */
+export const premioSchema = z.object({
+    id: z.uuid(),
+    nombre: z.string(),
+    cantidad: z.number().int().min(1),
+    orden: z.number().int().min(1),
+    fotoUrl: z.string().nullable(),
+    enBloques: z.number().int().min(0),
+    libres: z.number().int().min(0)
+});
+
+/** Un lugar: una unidad de un premio. Dentro de un bloque no tiene orden (los premios se reparten al azar). */
+export const lugarSchema = z.object({ id: z.uuid(), premioId: z.uuid() });
+
+/** `siguiente` es `true` solo en el primer bloque pendiente. Los lugares van agrupados por el orden del inventario. */
+export const bloqueSchema = z.object({
+    id: z.uuid(),
+    numero: z.number().int().min(1),
+    estado: z.enum(ESTADOS_BLOQUE),
+    sorteadoEn: z.iso.datetime().nullable(),
+    lugares: z.array(lugarSchema),
+    siguiente: z.boolean()
+});
+
+/** `data` de GET /api/rifas/:rifaId y de todas las operaciones de bloques y lugares. */
+export const detalleRifaDataSchema = z.object({
+    rifa: rifaSchema,
+    evento: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), slug: z.string() }),
+    premios: z.array(premioSchema),
+    bloques: z.array(bloqueSchema),
+    sinAsignar: z.array(lugarSchema),
+    resumen: z.object({
+        premios: z.number().int().min(0),
+        lugares: z.number().int().min(0),
+        elegibles: z.number().int().min(0),
+        bloques: z.number().int().min(0),
+        sorteados: z.number().int().min(0),
+        sinAsignar: z.number().int().min(0)
+    })
+});
+```
+
+### Endpoints
+
+Todos responden `200` con `data` = el detalle completo (`detalleRifaDataSchema`).
+
+| Método y ruta | Body | Qué hace |
+|---|---|---|
+| `POST /api/rifas/:rifaId/bloques/dividir` | `dividirBodySchema` | Borra los bloques **pendientes**, toma todos los lugares que no están en un bloque sorteado, los ordena según el inventario (orden del premio y después el id del lugar) y arma bloques nuevos de `tamano` lugares, **después** de los sorteados. El último puede quedar más chico. Los sorteados no se tocan. Volver a dividir no duplica lugares. |
+| `POST /api/rifas/:rifaId/bloques` | — | Crea un bloque vacío al final. |
+| `DELETE /api/bloques/:bloqueId` | — | Borra un bloque **pendiente**: sus lugares vuelven a sin asignar y las posiciones se recompactan. |
+| `PUT /api/rifas/:rifaId/bloques/orden` | `ordenBloquesBodySchema` | Reordena los pendientes entre sí (van siempre después de los sorteados). Tiene que traer **exactamente** los bloques pendientes. |
+| `PUT /api/lugares/:lugarId/bloque` | `moverLugarBodySchema` | Mueve el lugar a ese bloque, o lo deja sin asignar con `null`. Mover al mismo lugar donde está no cambia nada. |
+| `DELETE /api/lugares/:lugarId` | — | Borra un lugar **sin asignar**: baja en 1 la cantidad del premio; si era el último lugar, borra el premio (con su foto) y recompacta el orden del inventario. |
+
+Mensajes de éxito: dividir `Bloques armados`; crear `Bloque agregado`; borrar bloque `Bloque eliminado`; orden `Orden guardado`; mover `Lugar movido`; borrar lugar `Lugar eliminado`.
+
+Ejemplo, `data` de `GET /api/rifas/:rifaId` con un bloque sorteado, uno pendiente y un lugar sin asignar (`Rifa` / `Detalle de la rifa.`):
+
+```json
+{
+  "statusCode": 200,
+  "title": "Rifa",
+  "message": "Detalle de la rifa.",
+  "success": true,
+  "data": {
+    "rifa": {
+      "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11",
+      "nombre": "Rifa de cierre",
+      "descripcion": null,
+      "fecha": "2026-12-20",
+      "estado": "abierta",
+      "premios": 2,
+      "lugares": 4
+    },
+    "evento": {
+      "id": "2f0c9a7e-52b4-4f0e-8d36-7a1b2c3d4e5f",
+      "nombre": "Fiesta de Fin de Año 2026",
+      "fecha": "2026-12-20",
+      "slug": "fiesta-de-fin-de-ano-2026"
+    },
+    "premios": [
+      { "id": "9d3e5c1a-7b44-4c1e-a0f2-5b6c7d8e9f01", "nombre": "Smart TV", "cantidad": 1, "orden": 1, "fotoUrl": null, "enBloques": 1, "libres": 0 },
+      { "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "nombre": "Vale de compras", "cantidad": 3, "orden": 2, "fotoUrl": null, "enBloques": 2, "libres": 1 }
+    ],
+    "bloques": [
+      {
+        "id": "a1000000-0000-4000-8000-000000000001",
+        "numero": 1,
+        "estado": "sorteado",
+        "sorteadoEn": "2026-12-20T21:00:00.000Z",
+        "lugares": [{ "id": "c1000000-0000-4000-8000-000000000001", "premioId": "9d3e5c1a-7b44-4c1e-a0f2-5b6c7d8e9f01" }],
+        "siguiente": false
+      },
+      {
+        "id": "a1000000-0000-4000-8000-000000000002",
+        "numero": 2,
+        "estado": "pendiente",
+        "sorteadoEn": null,
+        "lugares": [
+          { "id": "c1000000-0000-4000-8000-000000000002", "premioId": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f" },
+          { "id": "c1000000-0000-4000-8000-000000000003", "premioId": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f" }
+        ],
+        "siguiente": true
+      }
+    ],
+    "sinAsignar": [{ "id": "c1000000-0000-4000-8000-000000000004", "premioId": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f" }],
+    "resumen": { "premios": 2, "lugares": 4, "elegibles": 87, "bloques": 2, "sorteados": 1, "sinAsignar": 1 }
+  }
+}
+```
+
+### Errores
+
+| Status | `title` | `message` | Cuándo | `data` |
+|---|---|---|---|---|
+| 400 | `Datos inválidos` | `Revisa los campos marcados.` | Body o ids con problemas. El orden con un bloque que falta, sobra, se repite o es sorteado: `path: "bloqueIds"` / `Mandá exactamente los bloques pendientes, sin repetir ninguno.` | `[{ path, message }]` |
+| 404 | `Rifa no encontrada` | `Puede que la hayan eliminado. Actualizá la lista.` | `rifaId` inexistente. | `null` |
+| 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `bloqueId` inexistente, o (al mover) de otra rifa. | `null` |
+| 404 | `Lugar no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `lugarId` inexistente. | `null` |
+| 409 | `La rifa está cerrada` | `Volvé a abrirla para cambiar el inventario.` | Cualquier operación sobre una rifa `cerrada`. | `null` |
+| 409 | `No hay premios para repartir` | `Agregá premios al inventario antes de armar los bloques.` | `dividir` sin lugares fuera de bloques sorteados. | `null` |
+| 409 | `El bloque ya se sorteó` | `Los lugares de un bloque sorteado no se pueden cambiar.` | Borrar un bloque sorteado, o mover un lugar desde o hacia uno. | `null` |
+| 409 | `Sacalo del bloque primero` | `Solo se puede eliminar un lugar que no está en un bloque.` | `DELETE /api/lugares/:lugarId` de un lugar en un bloque. | `null` |
+| 409 | `Hay lugares en bloques` | `Quitá <n> lugar(es) de "<premio>" de los bloques antes de bajar la cantidad.` | Bajar la cantidad de un premio sin suficientes lugares sin asignar. | `null` |
+| 409 | `El premio ya se sorteó` | `Tiene lugares en un bloque sorteado.` | Borrar un premio con lugares en un bloque sorteado. | `null` |
+
+### Datos de prueba y modo mocks
+
+- Cookie del Admin y una rifa con premios (fase 1). Los bloques sorteados todavía no se pueden crear por la API: en mocks (MSW), devolver el ejemplo de arriba y los `409`.
+
+### Probar a mano
+
+```bash
+A=http://localhost:3000/api
+curl -b cookies.txt -H 'content-type: application/json' -d '{"tamano":5}' $A/rifas/<rifaId>/bloques/dividir
+curl -b cookies.txt -X POST $A/rifas/<rifaId>/bloques
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"bloqueIds":["<bloque1>","<bloque2>"]}' $A/rifas/<rifaId>/bloques/orden
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"bloqueId":"<bloqueId>"}' $A/lugares/<lugarId>/bloque
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"bloqueId":null}' $A/lugares/<lugarId>/bloque
+curl -b cookies.txt -X DELETE $A/lugares/<lugarId>
+curl -b cookies.txt -X DELETE $A/bloques/<bloqueId>
+curl -b cookies.txt $A/rifas/<rifaId>
+```
