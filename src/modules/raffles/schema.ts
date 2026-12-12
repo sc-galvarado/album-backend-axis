@@ -2,11 +2,11 @@ import { check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, 
 import { sql } from 'drizzle-orm';
 import { eventParticipants, events } from '../core/index.js';
 
-/** Estados de una rifa: `borrador` (se arma), `abierta` (se puede sortear) y `cerrada` (solo resultados). */
-export const raffleStatus = pgEnum('raffle_status', ['borrador', 'abierta', 'cerrada']);
+/** Estados de un sorteo: `borrador` (se arma), `abierto` (se puede sortear) y `cerrado` (solo resultados). */
+export const raffleStatus = pgEnum('raffle_status', ['borrador', 'abierto', 'cerrado']);
 
 /**
- * Rifas de un evento. `ON DELETE RESTRICT`: con rifas no se borra el evento (Core ya traduce el error de clave
+ * Sorteos de un evento. `ON DELETE RESTRICT`: con sorteos no se borra el evento (Core ya traduce el error de clave
  * foránea al `409` de siempre, sin importar este módulo).
  */
 export const raffles = pgTable(
@@ -32,8 +32,8 @@ export const raffles = pgTable(
 export type RaffleRow = typeof raffles.$inferSelect;
 
 /**
- * Inventario de premios de una rifa. `position` es 1..n sin huecos (único por rifa). `photo_path` es relativo a
- * `UPLOADS_DIR` (`raffles/<rifa>/<premio>-<versión>.jpg`).
+ * Inventario de premios de un sorteo. `position` es 1..n sin huecos (único por sorteo). `photo_path` es relativo a
+ * `UPLOADS_DIR` (`raffles/<sorteo>/<premio>-<versión>.jpg`).
  */
 export const rafflePrizes = pgTable(
     'raffle_prizes',
@@ -59,7 +59,7 @@ export type RafflePrizeRow = typeof rafflePrizes.$inferSelect;
 /** Estados de un bloque: `pendiente` (se puede cambiar) o `sorteado` (intocable). */
 export const blockStatus = pgEnum('raffle_block_status', ['pendiente', 'sorteado']);
 
-/** Bloques de una rifa: conjuntos de lugares que se sortean juntos. `position` es 1..n, único por rifa. */
+/** Bloques de un sorteo: conjuntos de lugares que se sortean juntos. `position` es 1..n, único por sorteo. */
 export const raffleBlocks = pgTable(
     'raffle_blocks',
     {

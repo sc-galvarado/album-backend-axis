@@ -12,7 +12,7 @@ import { createSorteoKit } from './sorteo-kit.js';
 
 const app = createApp();
 const kit = createSorteoKit(app, 's');
-const { admin, newEvent, addPersona, addPersonas, newRifa, sortear, sortearOk, detalle, sorteo } = kit;
+const { admin, newEvent, addPersona, addPersonas, newSorteo, sortear, sortearOk, detalle, tombola } = kit;
 
 afterAll(kit.cleanup);
 
@@ -21,7 +21,7 @@ const winnersOf = (blockId: string) => db.select().from(raffleWinners).where(eq(
 describe('sin cookie', () => {
     it('da 401', async () => {
         expect((await request(app).post(`/api/bloques/${randomUUID()}/sortear`)).status).toBe(401);
-        expect((await request(app).get(`/api/rifas/${randomUUID()}/sorteo`)).status).toBe(401);
+        expect((await request(app).get(`/api/sorteos/${randomUUID()}/tombola`)).status).toBe(401);
     });
 });
 
@@ -30,22 +30,22 @@ describe('validación y 404', () => {
         const bad = await admin.post('/api/bloques/no-es-uuid/sortear');
         expect(bad.status).toBe(400);
         expect(bodyOf<{ path: string }[]>(bad).data[0]?.path).toBe('bloqueId');
-        expect((await admin.get('/api/rifas/no-es-uuid/sorteo')).status).toBe(400);
+        expect((await admin.get('/api/sorteos/no-es-uuid/tombola')).status).toBe(400);
         const nf = await sortear(randomUUID());
         expect(nf.status).toBe(404);
         expect(bodyOf(nf).title).toBe('Bloque no encontrado');
-        const nr = await admin.get(`/api/rifas/${randomUUID()}/sorteo`);
+        const nr = await admin.get(`/api/sorteos/${randomUUID()}/tombola`);
         expect(nr.status).toBe(404);
-        expect(bodyOf(nr).title).toBe('Rifa no encontrada');
+        expect(bodyOf(nr).title).toBe('Sorteo no encontrado');
     });
 });
 
 describe('un sorteo correcto', () => {
-    it('elige distintos elegibles, asigna cada lugar una vez y deja de ser elegibles también en otra rifa', async () => {
+    it('elige distintos elegibles, asigna cada lugar una vez y deja de ser elegibles también en otro sorteo', async () => {
         const eventId = await newEvent();
         const people = await addPersonas(eventId, 6);
-        const a = await newRifa(eventId, [['Smart TV', 1], ['Vale', 3]], 3);
-        const b = await newRifa(eventId, [['Cafetera', 2]], 2);
+        const a = await newSorteo(eventId, [['Smart TV', 1], ['Vale', 3]], 3);
+        const b = await newSorteo(eventId, [['Cafetera', 2]], 2);
         const block = a.detalle.bloques[0];
         expect(block?.lugares).toHaveLength(3);
 
@@ -67,14 +67,14 @@ describe('un sorteo correcto', () => {
         expect(row?.status).toBe('sorteado');
 
         // Detalle: ganadores en el bloque sorteado, [] en el pendiente; elegibles restan ganadores.
-        const d = await detalle(a.rifa.id);
+        const d = await detalle(a.sorteo.id);
         expect(d.bloques[0]?.estado).toBe('sorteado');
         expect(d.bloques[0]?.ganadores).toEqual(result.ganadores);
         expect(d.bloques[1]?.ganadores).toEqual([]);
         expect(d.resumen.elegibles).toBe(3);
 
-        // En la otra rifa del mismo evento los ganadores ya no son elegibles.
-        const db_ = await detalle(b.rifa.id);
+        // En la otro sorteo del mismo evento los ganadores ya no son elegibles.
+        const db_ = await detalle(b.sorteo.id);
         expect(db_.resumen.elegibles).toBe(3);
         const second = await sortearOk(b.detalle.bloques[0]?.id ?? '');
         expect(second.ganadores).toHaveLength(2);
@@ -95,7 +95,7 @@ describe('un sorteo correcto', () => {
                 })
             ).status
         ).toBe(200);
-        const r = await newRifa(eventId, [['Premio', 3]], 1);
+        const r = await newSorteo(eventId, [['Premio', 3]], 1);
         const seen: number[] = [];
         for (const block of r.detalle.bloques) {
             const res = await sortearOk(block.id);
@@ -108,14 +108,14 @@ describe('un sorteo correcto', () => {
 });
 
 describe('los 409', () => {
-    it('rifa no abierta (borrador y cerrada)', async () => {
+    it('sorteo no abierto (borrador y cerrado)', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 2);
-        const draft = await newRifa(eventId, [['Premio', 1]], 1, 'borrador');
+        const draft = await newSorteo(eventId, [['Premio', 1]], 1, 'borrador');
         const res = await sortear(draft.detalle.bloques[0]?.id ?? '');
         expect(res.status).toBe(409);
-        expect(bodyOf(res)).toMatchObject({ title: 'La rifa no está abierta', message: 'Abrila para sortear.' });
-        const closed = await newRifa(eventId, [['Premio', 1]], 1, 'cerrada');
+        expect(bodyOf(res)).toMatchObject({ title: 'El sorteo no está abierto', message: 'Abrilo para sortear.' });
+        const closed = await newSorteo(eventId, [['Premio', 1]], 1, 'cerrado');
         expect((await sortear(closed.detalle.bloques[0]?.id ?? '')).status).toBe(409);
         expect(await winnersOf(draft.detalle.bloques[0]?.id ?? '')).toHaveLength(0);
     });
@@ -123,7 +123,7 @@ describe('los 409', () => {
     it('bloque ya sorteado', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 3);
-        const r = await newRifa(eventId, [['Premio', 1]], 1);
+        const r = await newSorteo(eventId, [['Premio', 1]], 1);
         const id = r.detalle.bloques[0]?.id ?? '';
         await sortearOk(id);
         const res = await sortear(id);
@@ -135,10 +135,10 @@ describe('los 409', () => {
     it('bloque vacío', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 2);
-        const r = await newRifa(eventId, [['Premio', 1]], 1);
-        const created = await admin.post(`/api/rifas/${r.rifa.id}/bloques`);
+        const r = await newSorteo(eventId, [['Premio', 1]], 1);
+        const created = await admin.post(`/api/sorteos/${r.sorteo.id}/bloques`);
         expect(created.status).toBe(200);
-        const empty = (await detalle(r.rifa.id)).bloques.find((b) => b.lugares.length === 0);
+        const empty = (await detalle(r.sorteo.id)).bloques.find((b) => b.lugares.length === 0);
         const res = await sortear(empty?.id ?? '');
         expect(res.status).toBe(409);
         expect(bodyOf(res).title).toBe('El bloque está vacío');
@@ -147,7 +147,7 @@ describe('los 409', () => {
     it('faltan participantes: no sortea nada', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 2);
-        const r = await newRifa(eventId, [['Premio', 3]], 3);
+        const r = await newSorteo(eventId, [['Premio', 3]], 3);
         const id = r.detalle.bloques[0]?.id ?? '';
         const res = await sortear(id);
         expect(res.status).toBe(409);
@@ -157,7 +157,7 @@ describe('los 409', () => {
             data: { premios: 3, elegibles: 2 }
         });
         expect(await winnersOf(id)).toHaveLength(0);
-        expect((await detalle(r.rifa.id)).bloques[0]?.estado).toBe('pendiente');
+        expect((await detalle(r.sorteo.id)).bloques[0]?.estado).toBe('pendiente');
     });
 });
 
@@ -165,18 +165,18 @@ describe('concurrencia', () => {
     it('dos sortear del mismo bloque: uno 200 y otro 409', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 4);
-        const r = await newRifa(eventId, [['Premio', 2]], 2);
+        const r = await newSorteo(eventId, [['Premio', 2]], 2);
         const id = r.detalle.bloques[0]?.id ?? '';
         const results = await Promise.all([sortear(id), sortear(id)]);
         expect(results.map((x) => x.status).sort()).toEqual([200, 409]);
         expect(await winnersOf(id)).toHaveLength(2);
     });
 
-    it('dos bloques de rifas distintas del mismo evento: ningún ganador repetido', async () => {
+    it('dos bloques de sorteos distintas del mismo evento: ningún ganador repetido', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 6);
-        const a = await newRifa(eventId, [['Premio A', 3]], 3);
-        const b = await newRifa(eventId, [['Premio B', 3]], 3);
+        const a = await newSorteo(eventId, [['Premio A', 3]], 3);
+        const b = await newSorteo(eventId, [['Premio B', 3]], 3);
         const [ra, rb] = await Promise.all([
             sortear(a.detalle.bloques[0]?.id ?? ''),
             sortear(b.detalle.bloques[0]?.id ?? '')
@@ -189,8 +189,8 @@ describe('concurrencia', () => {
     it('con 4 elegibles y dos bloques de 3 en paralelo: uno 200 y otro 409, sin repetidos', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 4);
-        const a = await newRifa(eventId, [['Premio A', 3]], 3);
-        const b = await newRifa(eventId, [['Premio B', 3]], 3);
+        const a = await newSorteo(eventId, [['Premio A', 3]], 3);
+        const b = await newSorteo(eventId, [['Premio B', 3]], 3);
         const res = await Promise.all([
             sortear(a.detalle.bloques[0]?.id ?? ''),
             sortear(b.detalle.bloques[0]?.id ?? '')
@@ -202,14 +202,14 @@ describe('concurrencia', () => {
 });
 
 describe('otros endpoints', () => {
-    it('GET /api/rifas/:rifaId/sorteo', async () => {
+    it('GET /api/sorteos/:sorteoId/tombola', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 5);
-        const r = await newRifa(eventId, [['Smart TV', 1], ['Vale', 2]], 2);
-        await admin.post(`/api/rifas/${r.rifa.id}/bloques`); // un bloque vacío al final
-        const before = await sorteo(r.rifa.id);
+        const r = await newSorteo(eventId, [['Smart TV', 1], ['Vale', 2]], 2);
+        await admin.post(`/api/sorteos/${r.sorteo.id}/bloques`); // un bloque vacío al final
+        const before = await tombola(r.sorteo.id);
         expect(before).toMatchObject({
-            rifa: { id: r.rifa.id, estado: 'abierta' },
+            sorteo: { id: r.sorteo.id, estado: 'abierto' },
             evento: { id: eventId },
             elegibles: 5,
             premiosPorSortear: 3,
@@ -224,28 +224,28 @@ describe('otros endpoints', () => {
         expect(before.bloques[2]?.premios).toEqual([]);
 
         const drawn = await sortearOk(before.bloques[0]?.id ?? '');
-        const after = await sorteo(r.rifa.id);
+        const after = await tombola(r.sorteo.id);
         expect(after).toMatchObject({ elegibles: 3, premiosPorSortear: 1, ganadoresTotal: 2 });
         expect(after.bloques[0]).toMatchObject({ estado: 'sorteado', siguiente: false, ganadores: drawn.ganadores });
         expect(after.bloques[0]?.sorteadoEn).toBe(drawn.bloque.sorteadoEn);
         expect(after.bloques[1]).toMatchObject({ estado: 'pendiente', siguiente: true, ganadores: [] });
     });
 
-    it('borrar una rifa con ganadores da 409', async () => {
+    it('borrar un sorteo con ganadores da 409', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 2);
-        const r = await newRifa(eventId, [['Premio', 1]], 1);
+        const r = await newSorteo(eventId, [['Premio', 1]], 1);
         await sortearOk(r.detalle.bloques[0]?.id ?? '');
-        const res = await admin.del(`/api/rifas/${r.rifa.id}`);
+        const res = await admin.del(`/api/sorteos/${r.sorteo.id}`);
         expect(res.status).toBe(409);
-        expect(bodyOf(res)).toMatchObject({ title: 'La rifa ya tiene ganadores' });
-        expect((await admin.get(`/api/rifas/${r.rifa.id}`)).status).toBe(200);
+        expect(bodyOf(res)).toMatchObject({ title: 'El sorteo ya tiene ganadores' });
+        expect((await admin.get(`/api/sorteos/${r.sorteo.id}`)).status).toBe(200);
     });
 
     it('quitar de la lista a un ganador da el 409 de Core', async () => {
         const eventId = await newEvent();
         const people = await addPersonas(eventId, 1);
-        const r = await newRifa(eventId, [['Premio', 1]], 1);
+        const r = await newSorteo(eventId, [['Premio', 1]], 1);
         await sortearOk(r.detalle.bloques[0]?.id ?? '');
         const res = await admin.del(`/api/eventos/${eventId}/participantes/${people[0]?.id}`);
         expect(res.status).toBe(409);

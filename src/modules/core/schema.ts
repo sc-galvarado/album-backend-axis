@@ -31,7 +31,7 @@ export type NewAdminUser = typeof adminUsers.$inferInsert;
 export const contactOrigin = pgEnum('contact_origin', ['registro', 'manual', 'importacion']);
 
 /**
- * Contactos (las personas): la lista compartida entre módulos (Fotos y Rifas la leen a través del servicio de Core).
+ * Contactos (las personas): la lista compartida entre módulos (Fotos y Sorteos la leen a través del servicio de Core).
  * `identidad` se guarda siempre normalizada con guiones (`0000-0000-00000`, ver `identidadSchema`) y es única.
  * No tienen estado global: asistencia y exclusión del sorteo son de cada evento (`event_participants`).
  */
@@ -73,7 +73,7 @@ export type DeviceSession = typeof deviceSessions.$inferSelect;
 /* ------------------------------- Feature 2, fase 1: eventos ------------------------------- */
 
 /**
- * Eventos: el centro del sistema (los usan Fotos y Rifas). `event_date` es una fecha sin hora (`YYYY-MM-DD`).
+ * Eventos: el centro del sistema (los usan Fotos y Sorteos). `event_date` es una fecha sin hora (`YYYY-MM-DD`).
  * `slug` es único y arma la URL pública `/evento/<slug>`.
  */
 export const events = pgTable('events', {
@@ -107,7 +107,7 @@ export const eventParticipantOrigin = pgEnum('event_participant_origin', ['impor
 /**
  * Participantes de un evento: la lista de asistencia (boleto, invitado o presente, excluido del sorteo).
  * `ticket_number` es consecutivo por evento y no se reutiliza (el contador vive en `events.last_ticket_number`).
- * Rifas va a referenciar esta tabla con `ON DELETE RESTRICT`.
+ * Sorteos va a referenciar esta tabla con `ON DELETE RESTRICT`.
  */
 export const eventParticipants = pgTable(
     'event_participants',

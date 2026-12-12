@@ -884,7 +884,7 @@ Ejemplo de contacto (así viene en todas las respuestas; los campos de desactiva
 
 Reglas del contacto:
 - `status = 'activo'` ⇔ `deactivationKind`, `deactivationReason` y `deactivatedAt` son `null` (también lo exige un `CHECK` en la base).
-- `deactivationKind = 'manual'` lo escribe el Admin con "desactivar" (`deactivationReason` = `Desactivado manualmente`). `'premio'` lo va a escribir el sorteo de Rifas (todavía no existe; el `deactivationReason` lo arma Rifas, por ejemplo `Ganó "Smart TV" en la rifa de fin de año`).
+- `deactivationKind = 'manual'` lo escribe el Admin con "desactivar" (`deactivationReason` = `Desactivado manualmente`). `'premio'` lo va a escribir el módulo Sorteos (todavía no existe; el `deactivationReason` lo arma Sorteos, por ejemplo `Ganó "Smart TV" en el sorteo de fin de año`).
 - `origin`: `registro` (el invitado se registró en `/`), `manual` (alta del Admin), `importacion`.
 
 ### `GET /api/contactos`
@@ -994,7 +994,7 @@ Reglas del contacto:
 ```json
 {
   "message": "Ana Pérez ganó un premio. Si lo reactivás, vuelve a entrar en los sorteos.",
-  "data": { "requiereConfirmacion": true, "motivo": "Ganó \"Smart TV\" en la rifa de fin de año" },
+  "data": { "requiereConfirmacion": true, "motivo": "Ganó \"Smart TV\" en el sorteo de fin de año" },
   "title": "Confirmación necesaria",
   "success": false,
   "statusCode": 409
@@ -1009,7 +1009,7 @@ Reglas del contacto:
 
 | Status | `title` | `message` | Cuándo | `data` |
 |---|---|---|---|---|
-| 409 | `No se puede eliminar` | `Este contacto tiene un premio asignado. Desactivalo en su lugar.` | La base rechaza el borrado por una clave foránea (ganadores de Rifas, a futuro). | `null` |
+| 409 | `No se puede eliminar` | `Este contacto tiene un premio asignado. Desactivalo en su lugar.` | La base rechaza el borrado por una clave foránea (ganadores de Sorteos, a futuro). | `null` |
 
 ### Importación masiva
 
@@ -1383,7 +1383,7 @@ Ejemplo de `Evento` (así viene siempre):
 
 | Status | `title` | `message` | Cuándo | `data` |
 |---|---|---|---|---|
-| 409 | `No se puede eliminar` | `El evento ya tiene participantes, fotos o rifas.` | La base rechaza el borrado por una clave foránea (a futuro: participantes, fotos, rifas). | `null` |
+| 409 | `No se puede eliminar` | `El evento ya tiene participantes, fotos o sorteos.` | La base rechaza el borrado por una clave foránea (a futuro: participantes, fotos, sorteos). | `null` |
 
 ### `GET /api/eventos/:id/qr?formato=png|svg`
 
@@ -1714,7 +1714,7 @@ Errores propios: `400 Datos inválidos` con `path` `estado`, `pagina`, `porPagin
 
 | Status | `title` | `message` | Cuándo | `data` |
 |---|---|---|---|---|
-| 409 | `No se puede quitar de la lista` | `Tiene fotos o ganó un premio en este evento.` | Una clave foránea lo impide (tiene fotos en el álbum o ganó un premio en Rifas). | `null` |
+| 409 | `No se puede quitar de la lista` | `Tiene fotos o ganó un premio en este evento.` | Una clave foránea lo impide (tiene fotos en el álbum o ganó un premio en Sorteos). | `null` |
 
 ### Importación masiva por evento
 
@@ -2781,36 +2781,53 @@ curl -N -b cookies.txt "http://localhost:3000/api/eventos/<eventoId>/fotos/event
 ```
 
 
-## Feature 4, fase 1: rifas e inventario
+## Feature 4: sorteos (antes Rifas)
 
-Pantallas del Admin: la lista de rifas del evento, el detalle de una rifa con su **inventario de premios** (alta, edición, orden, foto) y el cambio de estado. Módulo: `raffles` (`src/modules/raffles`). Esta fase no incluye bloques, lugares, sorteos ni ganadores.
+> **Hasta el 2026-12-12 se llamaba Rifas.** Las secciones de la feature 4 (fases 1 a 5) usan los nombres nuevos: `rifa` -> `sorteo` (rutas, claves JSON, mensajes y estados `abierto`/`cerrado`), y la pantalla que se proyecta ahora es la **tómbola**. Las rutas con `rifas` ya no existen (`404`).
+
+| Antes | Ahora |
+|---|---|
+| `GET` / `POST /api/eventos/:eventoId/rifas` | `GET` / `POST /api/eventos/:eventoId/sorteos` |
+| `/api/rifas/:rifaId` (`GET`, `PATCH`, `DELETE`) y `/estado`, `/premios`, `/premios/orden`, `/bloques`, `/bloques/dividir`, `/bloques/orden`, `/resultados`, `/resultados.csv` | `/api/sorteos/:sorteoId...` (los mismos sufijos) |
+| `GET /api/rifas/:rifaId/sorteo` (pantalla proyectada) | `GET /api/sorteos/:sorteoId/tombola` |
+| Claves `rifa`, `rifas`, `rifaId`; en `/ganadores`, `rifa: { id, nombre }` | `sorteo`, `sorteos`, `sorteoId`; `sorteo: { id, nombre }` |
+| Estados `borrador` / `abierta` / `cerrada` | `borrador` / `abierto` / `cerrado` |
+| `Rifa no encontrada` / `La rifa está cerrada` / `La rifa no está abierta` / `La rifa ya tiene ganadores` | `Sorteo no encontrado` / `El sorteo está cerrado` / `El sorteo no está abierto` / `El sorteo ya tiene ganadores` |
+| `Rifa creada`, `Rifa guardada`, `Rifa eliminada`, `Rifas del evento` | `Sorteo creado`, `Sorteo guardado`, `Sorteo eliminado`, `Sorteos del evento` |
+| `Sorteo` / `Datos de la pantalla de sorteo.` | `Tómbola` / `Datos de la tómbola.` |
+
+No cambian: `/api/premios/...`, `/api/bloques/:bloqueId/{sortear,anular}`, `/api/lugares/...` y `/api/eventos/:eventoId/ganadores`.
+
+## Feature 4, fase 1: sorteos e inventario
+
+Pantallas del Admin: la lista de sorteos del evento, el detalle de un sorteo con su **inventario de premios** (alta, edición, orden, foto) y el cambio de estado. Módulo: `raffles` (`src/modules/raffles`). Esta fase no incluye bloques, lugares, sorteos ni ganadores.
 
 ### Reglas generales
 
 - **Todas las rutas son del Admin** (cookie `album_admin`, `requireAdmin`). Sin sesión válida: `401` `Sesión expirada` / `Tu sesión terminó. Iniciá sesión nuevamente.` (`data: null`). Se omite de las tablas de errores.
-- **Estados de la rifa:** `borrador` (se arma; no se sortea), `abierta` (se puede sortear) y `cerrada` (ya no se sortea; solo resultados). Los cambia el Admin con `PUT /api/rifas/:rifaId/estado`; **cualquier cambio entre los tres está permitido** (una cerrada se puede volver a abrir).
-- **Rifa `cerrada` = solo lectura.** Editar la rifa, borrarla, y crear, editar, borrar, reordenar premios o tocar su foto responde `409`: `La rifa está cerrada` / `Volvé a abrirla para cambiar el inventario.` Cambiar el estado sí se puede. Las lecturas siguen funcionando.
-- **Rifa:** pertenece a un evento; tiene `nombre`, `descripcion` opcional, `fecha` (si no se manda al crear, la del evento) y `estado`. `premios` es la cantidad de premios distintos y `lugares` la suma de las cantidades (cada unidad de un premio será un lugar en las fases siguientes).
+- **Estados del sorteo:** `borrador` (se arma; no se sortea), `abierto` (se puede sortear) y `cerrado` (ya no se sortea; solo resultados). Los cambia el Admin con `PUT /api/sorteos/:sorteoId/estado`; **cualquier cambio entre los tres está permitido** (una cerrado se puede volver a abrir).
+- **Sorteo `cerrado` = solo lectura.** Editar el sorteo, borrarla, y crear, editar, borrar, reordenar premios o tocar su foto responde `409`: `El sorteo está cerrado` / `Volvé a abrirlo para cambiar el inventario.` Cambiar el estado sí se puede. Las lecturas siguen funcionando.
+- **Sorteo:** pertenece a un evento; tiene `nombre`, `descripcion` opcional, `fecha` (si no se manda al crear, la del evento) y `estado`. `premios` es la cantidad de premios distintos y `lugares` la suma de las cantidades (cada unidad de un premio será un lugar en las fases siguientes).
 - **Premio:** `nombre`, `cantidad` (1 a 1000), `orden` (1..n, sin huecos; el nuevo va al final) y una foto opcional. `fotoUrl` es `null` si no tiene foto; si tiene, es una URL relativa (`/api/premios/:premioId/foto?v=<versión>`): el `v` cambia al reemplazar la foto, así que el navegador no muestra una vieja. La imagen **solo se sirve con la cookie del Admin**.
 - **Foto del premio:** JPEG, PNG o WebP de hasta 15 MB. Se vuelve a codificar a JPEG **sin metadatos** (EXIF), enderezada, con el lado mayor de 800 px (sin agrandar). Reemplaza a la anterior.
 - **Elegibles** (`resumen.elegibles`): los participantes del evento **presentes y no excluidos**. Un invitado (no marcado como presente) o un excluido no cuentan. En la fase 3 se les restan los ganadores.
-- **Borrar:** una rifa se borra con sus premios y las fotos de sus premios en disco. (Desde la fase 3 se va a bloquear si la rifa tiene ganadores.) **Un evento con rifas no se puede eliminar:** `DELETE /api/eventos/:id` responde el `409` `No se puede eliminar` de siempre (`El evento ya tiene participantes, fotos o rifas.`).
-- Los `400` de validación usan `Datos inválidos` con `path` en `data`: `eventoId`, `rifaId`, `premioId`, `nombre`, `descripcion`, `fecha`, `estado`, `cantidad`, `premioIds`, `foto`.
+- **Borrar:** un sorteo se borra con sus premios y las fotos de sus premios en disco. (Desde la fase 3 se va a bloquear si el sorteo tiene ganadores.) **Un evento con sorteos no se puede eliminar:** `DELETE /api/eventos/:id` responde el `409` `No se puede eliminar` de siempre (`El evento ya tiene participantes, fotos o sorteos.`).
+- Los `400` de validación usan `Datos inválidos` con `path` en `data`: `eventoId`, `sorteoId`, `premioId`, `nombre`, `descripcion`, `fecha`, `estado`, `cantidad`, `premioIds`, `foto`.
 
 ### Esquemas
 
 Copiados textual de `src/modules/raffles/validators.ts` (sección "Feature 4, fase 1").
 
 ```ts
-export const RAFFLE_NAME_MESSAGE = 'Escribí el nombre de la rifa (3 a 120 caracteres).';
+export const RAFFLE_NAME_MESSAGE = 'Escribí el nombre del sorteo (3 a 120 caracteres).';
 export const RAFFLE_DESCRIPTION_MESSAGE = 'La descripción admite hasta 500 caracteres.';
-export const RAFFLE_DATE_MESSAGE = 'Elegí la fecha de la rifa.';
-export const RAFFLE_STATE_MESSAGE = 'El estado tiene que ser borrador, abierta o cerrada.';
+export const RAFFLE_DATE_MESSAGE = 'Elegí la fecha del sorteo.';
+export const RAFFLE_STATE_MESSAGE = 'El estado tiene que ser borrador, abierto o cerrado.';
 export const PRIZE_NAME_MESSAGE = 'Escribí el nombre del premio (2 a 120 caracteres).';
 export const PRIZE_QUANTITY_MESSAGE = 'La cantidad tiene que ser un número entero entre 1 y 1000.';
-export const PRIZE_ORDER_MESSAGE = 'Mandá exactamente los premios de la rifa, sin repetir ninguno.';
+export const PRIZE_ORDER_MESSAGE = 'Mandá exactamente los premios del sorteo, sin repetir ninguno.';
 export const PRIZE_PHOTO_MESSAGE = 'Subí una foto JPEG, PNG o WebP en el campo foto.';
-export const ESTADOS_RIFA = ['borrador', 'abierta', 'cerrada'] as const;
+export const ESTADOS_SORTEO = ['borrador', 'abierto', 'cerrado'] as const;
 export const PRIZE_QUANTITY_MAX = 1000;
 export const MAX_PRIZE_PHOTO_BYTES = 15 * 1024 * 1024;
 export const PRIZE_PHOTO_SIDE = 800;
@@ -2855,30 +2872,30 @@ const quantitySchema = z
     .max(PRIZE_QUANTITY_MAX, { message: PRIZE_QUANTITY_MESSAGE });
 
 /** Params de las rutas. */
-export const eventoRifasParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
-export const rifaParamsSchema = z.object({ rifaId: z.uuid({ message: 'El id de la rifa no es válido.' }) });
+export const eventoSorteosParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
+export const sorteoParamsSchema = z.object({ sorteoId: z.uuid({ message: 'El id del sorteo no es válido.' }) });
 export const premioParamsSchema = z.object({ premioId: z.uuid({ message: 'El id del premio no es válido.' }) });
 
-/** Body de POST /api/eventos/:eventoId/rifas (sin `fecha` se usa la del evento). */
-export const crearRifaBodySchema = z.object({
+/** Body de POST /api/eventos/:eventoId/sorteos (sin `fecha` se usa la del evento). */
+export const crearSorteoBodySchema = z.object({
     nombre: nameSchema,
     descripcion: descriptionSchema.optional(),
     fecha: dateSchema.optional()
 });
 
-/** Body de PATCH /api/rifas/:rifaId */
-export const editarRifaBodySchema = z.object({
+/** Body de PATCH /api/sorteos/:sorteoId */
+export const editarSorteoBodySchema = z.object({
     nombre: nameSchema.optional(),
     descripcion: descriptionSchema.optional(),
     fecha: dateSchema.optional()
 });
 
-/** Body de PUT /api/rifas/:rifaId/estado */
-export const estadoRifaBodySchema = z.object({
-    estado: z.enum(ESTADOS_RIFA, { message: RAFFLE_STATE_MESSAGE })
+/** Body de PUT /api/sorteos/:sorteoId/estado */
+export const estadoSorteoBodySchema = z.object({
+    estado: z.enum(ESTADOS_SORTEO, { message: RAFFLE_STATE_MESSAGE })
 });
 
-/** Body de POST /api/rifas/:rifaId/premios */
+/** Body de POST /api/sorteos/:sorteoId/premios */
 export const crearPremioBodySchema = z.object({ nombre: prizeNameSchema, cantidad: quantitySchema });
 
 /** Body de PATCH /api/premios/:premioId */
@@ -2887,18 +2904,18 @@ export const editarPremioBodySchema = z.object({
     cantidad: quantitySchema.optional()
 });
 
-/** Body de PUT /api/rifas/:rifaId/premios/orden (exactamente los premios de la rifa; el orden lo da la posición). */
+/** Body de PUT /api/sorteos/:sorteoId/premios/orden (exactamente los premios del sorteo; el orden lo da la posición). */
 export const ordenPremiosBodySchema = z.object({
     premioIds: z.array(z.uuid({ message: PRIZE_ORDER_MESSAGE }), { message: PRIZE_ORDER_MESSAGE })
 });
 
-/** La rifa en las respuestas del Admin (un solo serializador). */
-export const rifaSchema = z.object({
+/** El sorteo en las respuestas del Admin (un solo serializador). */
+export const sorteoSchema = z.object({
     id: z.uuid(),
     nombre: z.string(),
     descripcion: z.string().nullable(),
     fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    estado: z.enum(ESTADOS_RIFA),
+    estado: z.enum(ESTADOS_SORTEO),
     premios: z.number().int().min(0),
     lugares: z.number().int().min(0)
 });
@@ -2912,10 +2929,10 @@ export const premioSchema = z.object({
 });
 
 /** `data` de cada respuesta. */
-export const rifasDataSchema = z.object({ rifas: z.array(rifaSchema) });
-export const rifaDataSchema = z.object({ rifa: rifaSchema });
-export const detalleRifaDataSchema = z.object({
-    rifa: rifaSchema,
+export const sorteosDataSchema = z.object({ sorteos: z.array(sorteoSchema) });
+export const sorteoDataSchema = z.object({ sorteo: sorteoSchema });
+export const detalleSorteoDataSchema = z.object({
+    sorteo: sorteoSchema,
     evento: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), slug: z.string() }),
     premios: z.array(premioSchema),
     resumen: z.object({
@@ -2930,36 +2947,36 @@ export const premiosDataSchema = z.object({ premios: z.array(premioSchema) });
 
 ### Endpoints
 
-Todos devuelven `ApiResponse`; abajo, `data`. `Rifa` y `Premio` son los de los esquemas.
+Todos devuelven `ApiResponse`; abajo, `data`. `Sorteo` y `Premio` son los de los esquemas.
 
 | Método y ruta | Body | `200` / `201` y `data` |
 |---|---|---|
-| `GET /api/eventos/:eventoId/rifas` | — | `200` `{ rifas: Rifa[] }`, de la más nueva a la más vieja |
-| `POST /api/eventos/:eventoId/rifas` | `crearRifaBodySchema` | `201` `{ rifa }` |
-| `GET /api/rifas/:rifaId` | — | `200` `{ rifa, evento: { id, nombre, fecha, slug }, premios: Premio[], resumen: { premios, lugares, elegibles } }` (premios en orden) |
-| `PATCH /api/rifas/:rifaId` | `editarRifaBodySchema` | `200` `{ rifa }` |
-| `PUT /api/rifas/:rifaId/estado` | `estadoRifaBodySchema` | `200` `{ rifa }` (idempotente: el mismo estado responde igual, sin error) |
-| `DELETE /api/rifas/:rifaId` | — | `200` `data: null` |
-| `POST /api/rifas/:rifaId/premios` | `crearPremioBodySchema` | `201` `{ premio }` (va al final del orden) |
+| `GET /api/eventos/:eventoId/sorteos` | — | `200` `{ sorteos: Sorteo[] }`, de la más nueva a la más vieja |
+| `POST /api/eventos/:eventoId/sorteos` | `crearSorteoBodySchema` | `201` `{ sorteo }` |
+| `GET /api/sorteos/:sorteoId` | — | `200` `{ sorteo, evento: { id, nombre, fecha, slug }, premios: Premio[], resumen: { premios, lugares, elegibles } }` (premios en orden) |
+| `PATCH /api/sorteos/:sorteoId` | `editarSorteoBodySchema` | `200` `{ sorteo }` |
+| `PUT /api/sorteos/:sorteoId/estado` | `estadoSorteoBodySchema` | `200` `{ sorteo }` (idempotente: el mismo estado responde igual, sin error) |
+| `DELETE /api/sorteos/:sorteoId` | — | `200` `data: null` |
+| `POST /api/sorteos/:sorteoId/premios` | `crearPremioBodySchema` | `201` `{ premio }` (va al final del orden) |
 | `PATCH /api/premios/:premioId` | `editarPremioBodySchema` | `200` `{ premio }` |
 | `DELETE /api/premios/:premioId` | — | `200` `data: null`; los demás premios se recompactan (1..n) |
-| `PUT /api/rifas/:rifaId/premios/orden` | `ordenPremiosBodySchema` | `200` `{ premios: Premio[] }` en el nuevo orden |
+| `PUT /api/sorteos/:sorteoId/premios/orden` | `ordenPremiosBodySchema` | `200` `{ premios: Premio[] }` en el nuevo orden |
 | `PUT /api/premios/:premioId/foto` | multipart, campo `foto` | `200` `{ premio }` |
 | `DELETE /api/premios/:premioId/foto` | — | `200` `{ premio }` (con `fotoUrl: null`; sin foto es idempotente) |
 | `GET /api/premios/:premioId/foto` | — | `200` imagen `image/jpeg` con `Cache-Control: private, max-age=300` |
 
-Ejemplo, `GET /api/rifas/:rifaId` (`200` `Rifa` / `Detalle de la rifa.`):
+Ejemplo, `GET /api/sorteos/:sorteoId` (`200` `Sorteo` / `Detalle del sorteo.`):
 
 ```json
 {
   "statusCode": 200,
-  "title": "Rifa",
-  "message": "Detalle de la rifa.",
+  "title": "Sorteo",
+  "message": "Detalle del sorteo.",
   "success": true,
   "data": {
-    "rifa": {
+    "sorteo": {
       "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11",
-      "nombre": "Rifa de cierre",
+      "nombre": "Sorteo de cierre",
       "descripcion": "Premios de los patrocinadores",
       "fecha": "2026-12-20",
       "estado": "borrador",
@@ -2993,65 +3010,65 @@ Ejemplo, `GET /api/rifas/:rifaId` (`200` `Rifa` / `Detalle de la rifa.`):
 }
 ```
 
-Títulos y mensajes de éxito (para los toasts): crear rifa `Rifa creada` / `La rifa quedó en borrador.`; editar `Rifa guardada`; estado `Estado actualizado` / `La rifa quedó <estado>.`; borrar `Rifa eliminada`; crear premio `Premio agregado`; editar `Premio guardado`; borrar `Premio eliminado`; orden `Orden guardado`; foto `Foto guardada` / `Foto eliminada`.
+Títulos y mensajes de éxito (para los toasts): crear sorteo `Sorteo creado` / `El sorteo quedó en borrador.`; editar `Sorteo guardado`; estado `Estado actualizado` / `El sorteo quedó <estado>.`; borrar `Sorteo eliminado`; crear premio `Premio agregado`; editar `Premio guardado`; borrar `Premio eliminado`; orden `Orden guardado`; foto `Foto guardada` / `Foto eliminada`.
 
 ### Errores
 
 | Status | `title` | `message` | Cuándo | `data` |
 |---|---|---|---|---|
-| 400 | `Datos inválidos` | `Revisa los campos marcados.` | Body, query o ids con problemas. El orden con un id que falta, sobra o se repite da `path: "premioIds"` / `Mandá exactamente los premios de la rifa, sin repetir ninguno.` Sin archivo `foto`: `path: "foto"`. | `[{ path, message }]` |
+| 400 | `Datos inválidos` | `Revisa los campos marcados.` | Body, query o ids con problemas. El orden con un id que falta, sobra o se repite da `path: "premioIds"` / `Mandá exactamente los premios del sorteo, sin repetir ninguno.` Sin archivo `foto`: `path: "foto"`. | `[{ path, message }]` |
 | 404 | `Evento no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `eventoId` inexistente. | `null` |
-| 404 | `Rifa no encontrada` | `Puede que la hayan eliminado. Actualizá la lista.` | `rifaId` inexistente. | `null` |
+| 404 | `Sorteo no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `sorteoId` inexistente. | `null` |
 | 404 | `Premio no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `premioId` inexistente. | `null` |
 | 404 | `El premio no tiene foto` | `Subí una foto para este premio.` | Solo `GET /api/premios/:premioId/foto` sin foto (o con el archivo perdido). | `null` |
-| 409 | `La rifa está cerrada` | `Volvé a abrirla para cambiar el inventario.` | Cualquier cambio de datos, premios, orden o foto en una rifa `cerrada` (no el estado). | `null` |
+| 409 | `El sorteo está cerrado` | `Volvé a abrirlo para cambiar el inventario.` | Cualquier cambio de datos, premios, orden o foto en un sorteo `cerrado` (no el estado). | `null` |
 | 413 | `Foto muy pesada` | `La foto supera los 15 MB.` | Foto de más de 15 MB. | `null` |
 | 415 | `Formato no soportado` | `Solo se pueden subir fotos JPEG, PNG o WebP.` | El archivo no es una imagen JPEG, PNG o WebP legible. | `null` |
 
 ### Datos de prueba y modo mocks
 
 - Cookie del Admin (login con `ADMIN_INITIAL_*`, ver "Probar a mano" de la fase 1 de la feature 3) y un evento; para que `elegibles` sea mayor que 0, marcar presentes a participantes del evento.
-- En mocks (MSW): el ejemplo de arriba, la lista, los `409` de rifa cerrada y los `400`/`415`.
+- En mocks (MSW): el ejemplo de arriba, la lista, los `409` de sorteo cerrado y los `400`/`415`.
 
 ### Probar a mano
 
 ```bash
 curl -i -c cookies.txt -H 'content-type: application/json' -d '{"username":"<usuario>","password":"<clave>"}' http://localhost:3000/api/auth/login
 A=http://localhost:3000/api
-curl -b cookies.txt $A/eventos/<eventoId>/rifas
-curl -b cookies.txt -H 'content-type: application/json' -d '{"nombre":"Rifa de cierre"}' $A/eventos/<eventoId>/rifas
-curl -b cookies.txt $A/rifas/<rifaId>
-curl -b cookies.txt -X PATCH -H 'content-type: application/json' -d '{"descripcion":"Premios de los patrocinadores"}' $A/rifas/<rifaId>
-curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"estado":"abierta"}' $A/rifas/<rifaId>/estado
-curl -b cookies.txt -H 'content-type: application/json' -d '{"nombre":"Smart TV","cantidad":1}' $A/rifas/<rifaId>/premios
+curl -b cookies.txt $A/eventos/<eventoId>/sorteos
+curl -b cookies.txt -H 'content-type: application/json' -d '{"nombre":"Sorteo de cierre"}' $A/eventos/<eventoId>/sorteos
+curl -b cookies.txt $A/sorteos/<sorteoId>
+curl -b cookies.txt -X PATCH -H 'content-type: application/json' -d '{"descripcion":"Premios de los patrocinadores"}' $A/sorteos/<sorteoId>
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"estado":"abierto"}' $A/sorteos/<sorteoId>/estado
+curl -b cookies.txt -H 'content-type: application/json' -d '{"nombre":"Smart TV","cantidad":1}' $A/sorteos/<sorteoId>/premios
 curl -b cookies.txt -X PATCH -H 'content-type: application/json' -d '{"cantidad":2}' $A/premios/<premioId>
-curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"premioIds":["<premioId1>","<premioId2>"]}' $A/rifas/<rifaId>/premios/orden
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"premioIds":["<premioId1>","<premioId2>"]}' $A/sorteos/<sorteoId>/premios/orden
 curl -b cookies.txt -X PUT -F foto=@premio.jpg $A/premios/<premioId>/foto
 curl -b cookies.txt -o premio.jpg $A/premios/<premioId>/foto
 curl -b cookies.txt -X DELETE $A/premios/<premioId>/foto
 curl -b cookies.txt -X DELETE $A/premios/<premioId>
-curl -b cookies.txt -X DELETE $A/rifas/<rifaId>
+curl -b cookies.txt -X DELETE $A/sorteos/<sorteoId>
 ```
 
 
 ## Feature 4, fase 2: bloques
 
-Pantalla del Admin: el **detalle de la rifa** gana la pestaña de bloques (repartir los lugares en bloques, mover lugares, crear, borrar y reordenar bloques). Módulo: `raffles`. Esta fase no incluye el sorteo, la pantalla de sorteo ni los ganadores (fases 3 y 4).
+Pantalla del Admin: el **detalle del sorteo** gana la pestaña de bloques (repartir los lugares en bloques, mover lugares, crear, borrar y reordenar bloques). Módulo: `raffles`. Esta fase no incluye el sorteo, la tómbola ni los ganadores (fases 3 y 4).
 
 ### Reglas generales
 
-- **Todas las rutas son del Admin** (cookie, `requireAdmin`; el `401` se omite de las tablas). Los `400` de validación usan `Datos inválidos` con `path` en `data`: `rifaId`, `bloqueId`, `lugarId`, `tamano`, `bloqueIds`, `bloqueId`.
+- **Todas las rutas son del Admin** (cookie, `requireAdmin`; el `401` se omite de las tablas). Los `400` de validación usan `Datos inválidos` con `path` en `data`: `sorteoId`, `bloqueId`, `lugarId`, `tamano`, `bloqueIds`, `bloqueId`.
 - **Lugar:** cada **unidad** de un premio es un lugar. `premio.cantidad` es siempre igual a la cantidad de lugares de ese premio (el backend lo mantiene en la misma transacción). Un lugar está **sin asignar** (`bloqueId` null) o dentro de **un** bloque.
 - **Bloque:** un conjunto de lugares que se sortea junto en la fase 3. Estados: `pendiente` o `sorteado`. **Dentro de un bloque no hay orden**: en el sorteo los premios del bloque se reparten al azar entre los ganadores; el frontend muestra los lugares **agrupados por premio** (el orden del inventario). Lo que sí tiene orden es el de los **bloques**: `numero` 1..n. `siguiente` es `true` solo en el primer bloque pendiente (el que se va a sortear).
 - **Los bloques sorteados son intocables** y siempre quedan **antes** de los pendientes: no se pueden borrar, ni sacar ni meter lugares, ni reordenar. Cambia con la fase 3; en esta fase se marcan solo en la base (pruebas).
-- **Todas las operaciones de esta sección responden `200` con el detalle completo de la rifa** (la misma forma que `GET /api/rifas/:rifaId`): el frontend reemplaza su caché de una vez. Cada operación corre en una transacción con la rifa bloqueada, así que dos operaciones en paralelo no dejan lugares duplicados ni perdidos.
-- **Rifa `cerrada`:** todas estas operaciones (y los cambios de premios) responden el `409` `La rifa está cerrada` / `Volvé a abrirla para cambiar el inventario.` de la fase 1. El `GET` sigue funcionando.
+- **Todas las operaciones de esta sección responden `200` con el detalle completo del sorteo** (la misma forma que `GET /api/sorteos/:sorteoId`): el frontend reemplaza su caché de una vez. Cada operación corre en una transacción con el sorteo bloqueado, así que dos operaciones en paralelo no dejan lugares duplicados ni perdidos.
+- **Sorteo `cerrado`:** todas estas operaciones (y los cambios de premios) responden el `409` `El sorteo está cerrado` / `Volvé a abrirlo para cambiar el inventario.` de la fase 1. El `GET` sigue funcionando.
 
 ### Cambios en lo de la fase 1
 
 - **`Premio`** suma `enBloques` y `libres` (`enBloques + libres = cantidad`) en **todas** las respuestas que lo devuelven (detalle, crear, editar, orden, foto).
-- **`GET /api/rifas/:rifaId`** suma `bloques: Bloque[]` (en orden), `sinAsignar: Lugar[]` y, en `resumen`, `bloques`, `sorteados` y `sinAsignar` (`premios`, `lugares` y `elegibles` siguen igual). `rifa.lugares` y `resumen.lugares` son la cantidad total de lugares.
-- **`POST /api/rifas/:rifaId/premios`** crea también sus lugares (sin asignar).
+- **`GET /api/sorteos/:sorteoId`** suma `bloques: Bloque[]` (en orden), `sinAsignar: Lugar[]` y, en `resumen`, `bloques`, `sorteados` y `sinAsignar` (`premios`, `lugares` y `elegibles` siguen igual). `sorteo.lugares` y `resumen.lugares` son la cantidad total de lugares.
+- **`POST /api/sorteos/:sorteoId/premios`** crea también sus lugares (sin asignar).
 - **`PATCH /api/premios/:premioId`** con `cantidad`: **subir** agrega lugares sin asignar; **bajar** saca primero lugares sin asignar. Si no alcanzan: `409` `Hay lugares en bloques` / `Quitá <n> lugar(es) de "<premio>" de los bloques antes de bajar la cantidad.` (no cambia nada).
 - **`DELETE /api/premios/:premioId`** borra también sus lugares (los que estén en bloques pendientes salen del bloque). Si el premio tiene un lugar en un bloque **sorteado**: `409` `El premio ya se sorteó` / `Tiene lugares en un bloque sorteado.`
 - Las respuestas de crear, editar y borrar un premio **no** cambian de forma (siguen devolviendo `{ premio }` / `null`); para ver los bloques actualizados, volver a pedir el detalle.
@@ -3074,7 +3091,7 @@ export const bloqueParamsSchema = z.object({ bloqueId: z.uuid({ message: 'El id 
 
 export const lugarParamsSchema = z.object({ lugarId: z.uuid({ message: 'El id del lugar no es válido.' }) });
 
-/** Body de POST /api/rifas/:rifaId/bloques/dividir */
+/** Body de POST /api/sorteos/:sorteoId/bloques/dividir */
 export const dividirBodySchema = z.object({
     tamano: z
         .number({ message: BLOCK_SIZE_MESSAGE })
@@ -3083,7 +3100,7 @@ export const dividirBodySchema = z.object({
         .max(100, { message: BLOCK_SIZE_MESSAGE })
 });
 
-/** Body de PUT /api/rifas/:rifaId/bloques/orden (exactamente los bloques pendientes; van después de los sorteados). */
+/** Body de PUT /api/sorteos/:sorteoId/bloques/orden (exactamente los bloques pendientes; van después de los sorteados). */
 export const ordenBloquesBodySchema = z.object({
     bloqueIds: z.array(z.uuid({ message: BLOCK_ORDER_MESSAGE }), { message: BLOCK_ORDER_MESSAGE })
 });
@@ -3117,9 +3134,9 @@ export const bloqueSchema = z.object({
     siguiente: z.boolean()
 });
 
-/** `data` de GET /api/rifas/:rifaId y de todas las operaciones de bloques y lugares. */
-export const detalleRifaDataSchema = z.object({
-    rifa: rifaSchema,
+/** `data` de GET /api/sorteos/:sorteoId y de todas las operaciones de bloques y lugares. */
+export const detalleSorteoDataSchema = z.object({
+    sorteo: sorteoSchema,
     evento: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), slug: z.string() }),
     premios: z.array(premioSchema),
     bloques: z.array(bloqueSchema),
@@ -3137,34 +3154,34 @@ export const detalleRifaDataSchema = z.object({
 
 ### Endpoints
 
-Todos responden `200` con `data` = el detalle completo (`detalleRifaDataSchema`).
+Todos responden `200` con `data` = el detalle completo (`detalleSorteoDataSchema`).
 
 | Método y ruta | Body | Qué hace |
 |---|---|---|
-| `POST /api/rifas/:rifaId/bloques/dividir` | `dividirBodySchema` | Borra los bloques **pendientes**, toma todos los lugares que no están en un bloque sorteado, los ordena según el inventario (orden del premio y después el id del lugar) y arma bloques nuevos de `tamano` lugares, **después** de los sorteados. El último puede quedar más chico. Los sorteados no se tocan. Volver a dividir no duplica lugares. |
-| `POST /api/rifas/:rifaId/bloques` | — | Crea un bloque vacío al final. |
+| `POST /api/sorteos/:sorteoId/bloques/dividir` | `dividirBodySchema` | Borra los bloques **pendientes**, toma todos los lugares que no están en un bloque sorteado, los ordena según el inventario (orden del premio y después el id del lugar) y arma bloques nuevos de `tamano` lugares, **después** de los sorteados. El último puede quedar más chico. Los sorteados no se tocan. Volver a dividir no duplica lugares. |
+| `POST /api/sorteos/:sorteoId/bloques` | — | Crea un bloque vacío al final. |
 | `DELETE /api/bloques/:bloqueId` | — | Borra un bloque **pendiente**: sus lugares vuelven a sin asignar y las posiciones se recompactan. |
-| `PUT /api/rifas/:rifaId/bloques/orden` | `ordenBloquesBodySchema` | Reordena los pendientes entre sí (van siempre después de los sorteados). Tiene que traer **exactamente** los bloques pendientes. |
+| `PUT /api/sorteos/:sorteoId/bloques/orden` | `ordenBloquesBodySchema` | Reordena los pendientes entre sí (van siempre después de los sorteados). Tiene que traer **exactamente** los bloques pendientes. |
 | `PUT /api/lugares/:lugarId/bloque` | `moverLugarBodySchema` | Mueve el lugar a ese bloque, o lo deja sin asignar con `null`. Mover al mismo lugar donde está no cambia nada. |
 | `DELETE /api/lugares/:lugarId` | — | Borra un lugar **sin asignar**: baja en 1 la cantidad del premio; si era el último lugar, borra el premio (con su foto) y recompacta el orden del inventario. |
 
 Mensajes de éxito: dividir `Bloques armados`; crear `Bloque agregado`; borrar bloque `Bloque eliminado`; orden `Orden guardado`; mover `Lugar movido`; borrar lugar `Lugar eliminado`.
 
-Ejemplo, `data` de `GET /api/rifas/:rifaId` con un bloque sorteado, uno pendiente y un lugar sin asignar (`Rifa` / `Detalle de la rifa.`):
+Ejemplo, `data` de `GET /api/sorteos/:sorteoId` con un bloque sorteado, uno pendiente y un lugar sin asignar (`Sorteo` / `Detalle del sorteo.`):
 
 ```json
 {
   "statusCode": 200,
-  "title": "Rifa",
-  "message": "Detalle de la rifa.",
+  "title": "Sorteo",
+  "message": "Detalle del sorteo.",
   "success": true,
   "data": {
-    "rifa": {
+    "sorteo": {
       "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11",
-      "nombre": "Rifa de cierre",
+      "nombre": "Sorteo de cierre",
       "descripcion": null,
       "fecha": "2026-12-20",
-      "estado": "abierta",
+      "estado": "abierto",
       "premios": 2,
       "lugares": 4
     },
@@ -3210,10 +3227,10 @@ Ejemplo, `data` de `GET /api/rifas/:rifaId` con un bloque sorteado, uno pendient
 | Status | `title` | `message` | Cuándo | `data` |
 |---|---|---|---|---|
 | 400 | `Datos inválidos` | `Revisa los campos marcados.` | Body o ids con problemas. El orden con un bloque que falta, sobra, se repite o es sorteado: `path: "bloqueIds"` / `Mandá exactamente los bloques pendientes, sin repetir ninguno.` | `[{ path, message }]` |
-| 404 | `Rifa no encontrada` | `Puede que la hayan eliminado. Actualizá la lista.` | `rifaId` inexistente. | `null` |
-| 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `bloqueId` inexistente, o (al mover) de otra rifa. | `null` |
+| 404 | `Sorteo no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `sorteoId` inexistente. | `null` |
+| 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `bloqueId` inexistente, o (al mover) de otro sorteo. | `null` |
 | 404 | `Lugar no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `lugarId` inexistente. | `null` |
-| 409 | `La rifa está cerrada` | `Volvé a abrirla para cambiar el inventario.` | Cualquier operación sobre una rifa `cerrada`. | `null` |
+| 409 | `El sorteo está cerrado` | `Volvé a abrirlo para cambiar el inventario.` | Cualquier operación sobre un sorteo `cerrado`. | `null` |
 | 409 | `No hay premios para repartir` | `Agregá premios al inventario antes de armar los bloques.` | `dividir` sin lugares fuera de bloques sorteados. | `null` |
 | 409 | `El bloque ya se sorteó` | `Los lugares de un bloque sorteado no se pueden cambiar.` | Borrar un bloque sorteado, o mover un lugar desde o hacia uno. | `null` |
 | 409 | `Sacalo del bloque primero` | `Solo se puede eliminar un lugar que no está en un bloque.` | `DELETE /api/lugares/:lugarId` de un lugar en un bloque. | `null` |
@@ -3222,40 +3239,40 @@ Ejemplo, `data` de `GET /api/rifas/:rifaId` con un bloque sorteado, uno pendient
 
 ### Datos de prueba y modo mocks
 
-- Cookie del Admin y una rifa con premios (fase 1). Los bloques sorteados todavía no se pueden crear por la API: en mocks (MSW), devolver el ejemplo de arriba y los `409`.
+- Cookie del Admin y un sorteo con premios (fase 1). Los bloques sorteados todavía no se pueden crear por la API: en mocks (MSW), devolver el ejemplo de arriba y los `409`.
 
 ### Probar a mano
 
 ```bash
 A=http://localhost:3000/api
-curl -b cookies.txt -H 'content-type: application/json' -d '{"tamano":5}' $A/rifas/<rifaId>/bloques/dividir
-curl -b cookies.txt -X POST $A/rifas/<rifaId>/bloques
-curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"bloqueIds":["<bloque1>","<bloque2>"]}' $A/rifas/<rifaId>/bloques/orden
+curl -b cookies.txt -H 'content-type: application/json' -d '{"tamano":5}' $A/sorteos/<sorteoId>/bloques/dividir
+curl -b cookies.txt -X POST $A/sorteos/<sorteoId>/bloques
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"bloqueIds":["<bloque1>","<bloque2>"]}' $A/sorteos/<sorteoId>/bloques/orden
 curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"bloqueId":"<bloqueId>"}' $A/lugares/<lugarId>/bloque
 curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"bloqueId":null}' $A/lugares/<lugarId>/bloque
 curl -b cookies.txt -X DELETE $A/lugares/<lugarId>
 curl -b cookies.txt -X DELETE $A/bloques/<bloqueId>
-curl -b cookies.txt $A/rifas/<rifaId>
+curl -b cookies.txt $A/sorteos/<sorteoId>
 ```
 
 
 ## Feature 4, fase 3: sorteo
 
-Pantalla del Admin: la **pantalla de sorteo** de una rifa (se sortea un bloque completo con un solo request) y los ganadores en el detalle de la rifa. Módulo: `raffles`. Esta fase no incluye la vista de resultados ni los ganadores en Participantes (fase 4).
+Pantalla del Admin: la **tómbola** de un sorteo (se sortea un bloque completo con un solo request) y los ganadores en el detalle del sorteo. Módulo: `raffles`. Esta fase no incluye la vista de resultados ni los ganadores en Participantes (fase 4).
 
 ### Reglas generales
 
-- **Las dos rutas son del Admin** (cookie, `requireAdmin`; el `401` se omite de las tablas). `400` de validación con `path` `bloqueId` o `rifaId`.
-- **Elegible** = participante del evento **presente, no excluido y sin premio en ese evento** (en cualquier rifa del evento). Es **el único cálculo** y lo usan `resumen.elegibles` del detalle, `elegibles` de la pantalla de sorteo y la respuesta del sorteo.
+- **Las dos rutas son del Admin** (cookie, `requireAdmin`; el `401` se omite de las tablas). `400` de validación con `path` `bloqueId` o `sorteoId`.
+- **Elegible** = participante del evento **presente, no excluido y sin premio en ese evento** (en cualquier sorteo del evento). Es **el único cálculo** y lo usan `resumen.elegibles` del detalle, `elegibles` de la tómbola y la respuesta del sorteo.
 - **Sorteo de un bloque (`POST /api/bloques/:bloqueId/sortear`):** una sola transacción. Elige al azar (`crypto.randomInt`, solo en el backend) N participantes elegibles distintos, donde N es la cantidad de lugares del bloque, y **reparte al azar los premios del bloque entre ellos**. Guarda los ganadores y deja el bloque `sorteado`. **El resultado ya está decidido cuando responde**: el frontend solo anima. Un participante gana **a lo sumo un premio por evento**.
 - **`orden`** es el orden de salida de la bola (1..N) y es el orden del arreglo `ganadores`. Para animar, recorrer `ganadores` en ese orden.
-- **Doble click o dos pantallas abiertas:** el segundo request recibe el `409` `El bloque ya se sorteó`; nunca hay un segundo sorteo. Dos sorteos del mismo evento (de rifas distintas) se serializan: nunca se repite un ganador.
-- **Solo se sortea una rifa `abierta`.** Un ganador que no se presenta no se registra (no hay "re-sorteo" en esta fase).
-- **Con ganadores:** `DELETE /api/rifas/:rifaId` responde `409`; mover, borrar y bajar la cantidad de lugares de un bloque sorteado siguen bloqueados (fase 2); quitar de la lista de un evento a un ganador responde el `409` de Core de siempre (`Tiene fotos o ganó un premio en este evento.`).
+- **Doble click o dos pantallas abiertos:** el segundo request recibe el `409` `El bloque ya se sorteó`; nunca hay un segundo sorteo. Dos sorteos del mismo evento (de sorteos distintas) se serializan: nunca se repite un ganador.
+- **Solo se sortea un sorteo `abierto`.** Un ganador que no se presenta no se registra (no hay "re-sorteo" en esta fase).
+- **Con ganadores:** `DELETE /api/sorteos/:sorteoId` responde `409`; mover, borrar y bajar la cantidad de lugares de un bloque sorteado siguen bloqueados (fase 2); quitar de la lista de un evento a un ganador responde el `409` de Core de siempre (`Tiene fotos o ganó un premio en este evento.`).
 
 ### Cambios en lo de la fase 2
 
-- **`Bloque`** (en `GET /api/rifas/:rifaId` y en todas las operaciones de bloques) suma `ganadores: Ganador[]`: en el orden de salida si el bloque está `sorteado`, y `[]` si está `pendiente`.
+- **`Bloque`** (en `GET /api/sorteos/:sorteoId` y en todas las operaciones de bloques) suma `ganadores: Ganador[]`: en el orden de salida si el bloque está `sorteado`, y `[]` si está `pendiente`.
 - **`resumen.elegibles`** ahora **resta a los ganadores** del evento.
 
 ### Esquemas
@@ -3300,7 +3317,7 @@ export const premioDeBloqueSchema = z.object({
     cantidad: z.number().int().min(1)
 });
 
-export const bloqueSorteoSchema = z.object({
+export const bloqueTombolaSchema = z.object({
     id: z.uuid(),
     numero: z.number().int().min(1),
     estado: z.enum(ESTADOS_BLOQUE),
@@ -3310,14 +3327,14 @@ export const bloqueSorteoSchema = z.object({
     ganadores: z.array(ganadorSchema)
 });
 
-/** `data` de GET /api/rifas/:rifaId/sorteo */
-export const sorteoDataSchema = z.object({
-    rifa: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_RIFA) }),
+/** `data` de GET /api/sorteos/:sorteoId/tombola */
+export const tombolaDataSchema = z.object({
+    sorteo: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_SORTEO) }),
     evento: z.object({ id: z.uuid(), nombre: z.string() }),
     elegibles: z.number().int().min(0),
     premiosPorSortear: z.number().int().min(0),
     ganadoresTotal: z.number().int().min(0),
-    bloques: z.array(bloqueSorteoSchema)
+    bloques: z.array(bloqueTombolaSchema)
 });
 ```
 
@@ -3344,18 +3361,18 @@ Responde `200` `Bloque sorteado` / `Sorteamos el bloque <numero>.` con `data` = 
 }
 ```
 
-#### `GET /api/rifas/:rifaId/sorteo` (Admin)
+#### `GET /api/sorteos/:sorteoId/tombola` (Admin)
 
-Responde `200` `Sorteo` / `Datos de la pantalla de sorteo.` con `data` = `sorteoDataSchema`. Los bloques van en orden e **incluyen los vacíos** (`premios: []`). `premios` agrupa los lugares del bloque por premio, en el orden del inventario. `ganadores` es `[]` si el bloque está pendiente. `premiosPorSortear` = lugares en bloques pendientes. `ganadoresTotal` = ganadores de **esta** rifa. `elegibles` = elegibles del **evento** ahora. Funciona en cualquier estado de la rifa (también `cerrada`).
+Responde `200` `Tómbola` / `Datos de la tómbola.` con `data` = `tombolaDataSchema`. Los bloques van en orden e **incluyen los vacíos** (`premios: []`). `premios` agrupa los lugares del bloque por premio, en el orden del inventario. `ganadores` es `[]` si el bloque está pendiente. `premiosPorSortear` = lugares en bloques pendientes. `ganadoresTotal` = ganadores de **este** sorteo. `elegibles` = elegibles del **evento** ahora. Funciona en cualquier estado del sorteo (también `cerrado`).
 
 ```json
 {
   "statusCode": 200,
-  "title": "Sorteo",
-  "message": "Datos de la pantalla de sorteo.",
+  "title": "Tómbola",
+  "message": "Datos de la tómbola.",
   "success": true,
   "data": {
-    "rifa": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Rifa de cierre", "fecha": "2026-12-20", "estado": "abierta" },
+    "sorteo": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Sorteo de cierre", "fecha": "2026-12-20", "estado": "abierto" },
     "evento": { "id": "2f0c9a7e-52b4-4f0e-8d36-7a1b2c3d4e5f", "nombre": "Fiesta de Fin de Año 2026" },
     "elegibles": 83,
     "premiosPorSortear": 2,
@@ -3390,18 +3407,18 @@ Responde `200` `Sorteo` / `Datos de la pantalla de sorteo.` con `data` = `sorteo
 
 | Status | `title` | `message` | Cuándo | `data` |
 |---|---|---|---|---|
-| 400 | `Datos inválidos` | `Revisa los campos marcados.` | `bloqueId` / `rifaId` no es un uuid. | `[{ path, message }]` |
+| 400 | `Datos inválidos` | `Revisa los campos marcados.` | `bloqueId` / `sorteoId` no es un uuid. | `[{ path, message }]` |
 | 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `sortear` con `bloqueId` inexistente. | `null` |
-| 404 | `Rifa no encontrada` | `Puede que la hayan eliminado. Actualizá la lista.` | `GET .../sorteo` con `rifaId` inexistente. | `null` |
-| 409 | `La rifa no está abierta` | `Abrila para sortear.` | `sortear` con la rifa en `borrador` o `cerrada`. | `null` |
+| 404 | `Sorteo no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `GET .../tombola` con `sorteoId` inexistente. | `null` |
+| 409 | `El sorteo no está abierto` | `Abrilo para sortear.` | `sortear` con el sorteo en `borrador` o `cerrado`. | `null` |
 | 409 | `El bloque ya se sorteó` | `Los lugares de un bloque sorteado no se pueden cambiar.` | `sortear` un bloque ya sorteado (también el segundo de dos requests en paralelo). | `null` |
 | 409 | `El bloque está vacío` | `Agregá lugares al bloque antes de sortearlo.` | `sortear` un bloque sin lugares. | `null` |
 | 409 | `Faltan participantes` | `Hay <N> premios y solo <M> participantes elegibles.` | Hay menos elegibles que lugares en el bloque. **No se sortea nada.** | `{ premios: N, elegibles: M }` |
-| 409 | `La rifa ya tiene ganadores` | `No se puede eliminar una rifa con ganadores.` | `DELETE /api/rifas/:rifaId` con algún ganador. | `null` |
+| 409 | `El sorteo ya tiene ganadores` | `No se puede eliminar un sorteo con ganadores.` | `DELETE /api/sorteos/:sorteoId` con algún ganador. | `null` |
 
 ### Datos de prueba y modo mocks
 
-- Cookie del Admin, un evento con participantes **presentes** (marcar presencia desde Participantes), una rifa `abierta` con premios y bloques armados (fases 1 y 2).
+- Cookie del Admin, un evento con participantes **presentes** (marcar presencia desde Participantes), un sorteo `abierto` con premios y bloques armados (fases 1 y 2).
 - En mocks (MSW): los ejemplos de arriba y los `409`. El resultado del sorteo lo decide el mock; la animación recorre `ganadores` por `orden`.
 
 ### Probar a mano
@@ -3409,25 +3426,25 @@ Responde `200` `Sorteo` / `Datos de la pantalla de sorteo.` con `data` = `sorteo
 ```bash
 A=http://localhost:3000/api
 curl -i -c cookies.txt -H 'content-type: application/json' -d '{"username":"<usuario>","password":"<clave>"}' $A/auth/login
-curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"estado":"abierta"}' $A/rifas/<rifaId>/estado
-curl -b cookies.txt $A/rifas/<rifaId>/sorteo
+curl -b cookies.txt -X PUT -H 'content-type: application/json' -d '{"estado":"abierto"}' $A/sorteos/<sorteoId>/estado
+curl -b cookies.txt $A/sorteos/<sorteoId>/tombola
 curl -b cookies.txt -X POST $A/bloques/<bloqueId>/sortear
-curl -b cookies.txt $A/rifas/<rifaId>
+curl -b cookies.txt $A/sorteos/<sorteoId>
 ```
 
 
 ## Feature 4, fase 4: resultados y repetir sorteo
 
-Pantallas del Admin: **resultados** de una rifa (con descarga CSV), **repetir el sorteo de un bloque** (pantalla de sorteo y panel de la rifa) y los **ganadores en Participantes** (filtro y marca "Ganó"). Módulo: `raffles`.
+Pantallas del Admin: **resultados** de un sorteo (con descarga CSV), **repetir el sorteo de un bloque** (tómbola y panel del sorteo) y los **ganadores en Participantes** (filtro y marca "Ganó"). Módulo: `raffles`.
 
 ### Reglas generales
 
-- **Todas las rutas son del Admin** (cookie; el `401` se omite). `400` de validación con `path` `bloqueId`, `rifaId` o `eventoId`.
-- **Repetir el sorteo (`anular`)** anula el bloque **completo**: borra sus ganadores **sin dejar registro**, el bloque vuelve a `pendiente` (`sorteadoEn` null) y sus lugares siguen en él. Quienes ganaron vuelven a ser elegibles y pueden salir de nuevo. Solo con la rifa `abierta`. Corre con los mismos bloqueos que el sorteo: un `anular` y un `sortear` del mismo bloque en paralelo se serializan y nunca hay más de un sorteo vigente. Después se sortea con `POST /api/bloques/:bloqueId/sortear` como cualquier bloque pendiente.
-- **Totales de resultados:** `premios` = lugares de la rifa; `sorteados` = lugares en bloques sorteados; `sinSortear` = `premios - sorteados`; `ganadores` = ganadores de la rifa (igual a `sorteados`).
+- **Todas las rutas son del Admin** (cookie; el `401` se omite). `400` de validación con `path` `bloqueId`, `sorteoId` o `eventoId`.
+- **Repetir el sorteo (`anular`)** anula el bloque **completo**: borra sus ganadores **sin dejar registro**, el bloque vuelve a `pendiente` (`sorteadoEn` null) y sus lugares siguen en él. Quienes ganaron vuelven a ser elegibles y pueden salir de nuevo. Solo con el sorteo `abierto`. Corre con los mismos bloqueos que el sorteo: un `anular` y un `sortear` del mismo bloque en paralelo se serializan y nunca hay más de un sorteo vigente. Después se sortea con `POST /api/bloques/:bloqueId/sortear` como cualquier bloque pendiente.
+- **Totales de resultados:** `premios` = lugares del sorteo; `sorteados` = lugares en bloques sorteados; `sinSortear` = `premios - sorteados`; `ganadores` = ganadores del sorteo (igual a `sorteados`).
 - **`sinSortear`:** los lugares que no están en un bloque sorteado (en bloques pendientes o sin asignar), agrupados por premio en el orden del inventario.
 - **Identidad:** `identidad` (documento del participante) solo viaja en los resultados del Admin y en el CSV.
-- Los resultados funcionan en cualquier estado de la rifa (también `cerrada`).
+- Los resultados funcionan en cualquier estado del sorteo (también `cerrado`).
 
 ### Esquemas
 
@@ -3457,9 +3474,9 @@ export const premioSinSortearSchema = z.object({
     cantidad: z.number().int().min(1)
 });
 
-/** `data` de GET /api/rifas/:rifaId/resultados */
+/** `data` de GET /api/sorteos/:sorteoId/resultados */
 export const resultadosDataSchema = z.object({
-    rifa: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_RIFA) }),
+    sorteo: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_SORTEO) }),
     evento: z.object({ id: z.uuid(), nombre: z.string() }),
     totales: z.object({
         premios: z.number().int().min(0),
@@ -3477,7 +3494,7 @@ export const ganadorEventoSchema = z.object({
     boleto: z.number().int().min(1),
     nombre: z.string(),
     premio: z.object({ id: z.uuid(), nombre: z.string() }),
-    rifa: z.object({ id: z.uuid(), nombre: z.string() }),
+    sorteo: z.object({ id: z.uuid(), nombre: z.string() }),
     bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
     sorteadoEn: z.iso.datetime()
 });
@@ -3498,15 +3515,15 @@ export const ganadoresEventoDataSchema = z.object({
   "data": { "bloque": { "id": "a1000000-0000-4000-8000-000000000001", "numero": 1 }, "elegibles": 86 } }
 ```
 
-#### `GET /api/rifas/:rifaId/resultados`
+#### `GET /api/sorteos/:sorteoId/resultados`
 
-`200` `Resultados` / `Resultados de la rifa.` con `data` = `resultadosDataSchema`. `bloques` son **solo los sorteados**, en orden; `ganadores` por `orden`.
+`200` `Resultados` / `Resultados del sorteo.` con `data` = `resultadosDataSchema`. `bloques` son **solo los sorteados**, en orden; `ganadores` por `orden`.
 
 ```json
 {
-  "statusCode": 200, "title": "Resultados", "message": "Resultados de la rifa.", "success": true,
+  "statusCode": 200, "title": "Resultados", "message": "Resultados del sorteo.", "success": true,
   "data": {
-    "rifa": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Rifa de cierre", "fecha": "2026-12-20", "estado": "abierta" },
+    "sorteo": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Sorteo de cierre", "fecha": "2026-12-20", "estado": "abierto" },
     "evento": { "id": "2f0c9a7e-52b4-4f0e-8d36-7a1b2c3d4e5f", "nombre": "Fiesta de Fin de Año 2026" },
     "totales": { "premios": 4, "sorteados": 1, "sinSortear": 3, "ganadores": 1 },
     "bloques": [
@@ -3523,20 +3540,20 @@ export const ganadoresEventoDataSchema = z.object({
 }
 ```
 
-#### `GET /api/rifas/:rifaId/resultados.csv`
+#### `GET /api/sorteos/:sorteoId/resultados.csv`
 
-`200` **no es JSON**: `text/csv; charset=utf-8`, con BOM, `Content-Disposition: attachment; filename="<rifa>-resultados.csv"` (nombre de archivo en minúsculas, sin acentos ni símbolos). Columnas: `bloque,orden,boleto,nombre,identidad,premio,sorteado` (`sorteado` en ISO). Las celdas que empiezan con `= + - @` llevan un `'` delante (anti fórmulas). Sin ganadores: solo el encabezado. Los errores (`401`, `404`) sí son JSON. Descargar con un enlace/`window.location` (la cookie viaja sola).
+`200` **no es JSON**: `text/csv; charset=utf-8`, con BOM, `Content-Disposition: attachment; filename="<sorteo>-resultados.csv"` (nombre de archivo en minúsculas, sin acentos ni símbolos). Columnas: `bloque,orden,boleto,nombre,identidad,premio,sorteado` (`sorteado` en ISO). Las celdas que empiezan con `= + - @` llevan un `'` delante (anti fórmulas). Sin ganadores: solo el encabezado. Los errores (`401`, `404`) sí son JSON. Descargar con un enlace/`window.location` (la cookie viaja sola).
 
 #### `GET /api/eventos/:eventoId/ganadores`
 
-`200` `Ganadores del evento` / `Ganadores de todas las rifas del evento.` con `data` = `ganadoresEventoDataSchema`, ordenados por `sorteadoEn` y después por `orden` del bloque. `eventParticipantId` es el `id` del participante en `GET /api/eventos/:eventoId/participantes`. Sin ganadores: `{ ganadores: [], total: 0 }`.
+`200` `Ganadores del evento` / `Ganadores de todos los sorteos del evento.` con `data` = `ganadoresEventoDataSchema`, ordenados por `sorteadoEn` y después por `orden` del bloque. `eventParticipantId` es el `id` del participante en `GET /api/eventos/:eventoId/participantes`. Sin ganadores: `{ ganadores: [], total: 0 }`.
 
 ```json
-{ "statusCode": 200, "title": "Ganadores del evento", "message": "Ganadores de todas las rifas del evento.", "success": true,
+{ "statusCode": 200, "title": "Ganadores del evento", "message": "Ganadores de todos los sorteos del evento.", "success": true,
   "data": { "ganadores": [ {
       "eventParticipantId": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "boleto": 7, "nombre": "Luis Gómez",
       "premio": { "id": "9d3e5c1a-7b44-4c1e-a0f2-5b6c7d8e9f01", "nombre": "Smart TV" },
-      "rifa": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Rifa de cierre" },
+      "sorteo": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Sorteo de cierre" },
       "bloque": { "id": "a1000000-0000-4000-8000-000000000001", "numero": 1 },
       "sorteadoEn": "2026-12-20T21:00:00.000Z" } ], "total": 1 } }
 ```
@@ -3547,21 +3564,21 @@ export const ganadoresEventoDataSchema = z.object({
 |---|---|---|---|---|
 | 400 | `Datos inválidos` | `Revisa los campos marcados.` | Id que no es uuid. | `[{ path, message }]` |
 | 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `anular` con `bloqueId` inexistente. | `null` |
-| 404 | `Rifa no encontrada` | `Puede que la hayan eliminado. Actualizá la lista.` | `resultados` / `resultados.csv` con `rifaId` inexistente. | `null` |
+| 404 | `Sorteo no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `resultados` / `resultados.csv` con `sorteoId` inexistente. | `null` |
 | 404 | `Evento no encontrado` | (el de Core) | `ganadores` con `eventoId` inexistente. | `null` |
-| 409 | `La rifa no está abierta` | `Abrila para sortear.` | `anular` con la rifa en `borrador` o `cerrada`. | `null` |
-| 409 | `El bloque no está sorteado` | `Solo se puede repetir el sorteo de un bloque sorteado.` | `anular` un bloque pendiente (también el segundo de dos `anular` en paralelo). | `null` |
+| 409 | `El sorteo no está abierto` | `Abrilo para sortear.` | `anular` con el sorteo en `borrador` o `cerrado`. | `null` |
+| 409 | `El bloque no está sorteado` | `Solo se puede volver a sortear un bloque sorteado.` | `anular` un bloque pendiente (también el segundo de dos `anular` en paralelo). | `null` |
 
 ### Datos de prueba y modo mocks
 
-- Una rifa abierta con bloques sorteados (fase 3). En mocks: los ejemplos de arriba; el CSV como texto con BOM.
+- Un sorteo abierto con bloques sorteados (fase 3). En mocks: los ejemplos de arriba; el CSV como texto con BOM.
 
 ### Probar a mano
 
 ```bash
 A=http://localhost:3000/api
 curl -b cookies.txt -X POST $A/bloques/<bloqueId>/anular
-curl -b cookies.txt $A/rifas/<rifaId>/resultados
-curl -b cookies.txt -OJ $A/rifas/<rifaId>/resultados.csv
+curl -b cookies.txt $A/sorteos/<sorteoId>/resultados
+curl -b cookies.txt -OJ $A/sorteos/<sorteoId>/resultados.csv
 curl -b cookies.txt $A/eventos/<eventoId>/ganadores
 ```

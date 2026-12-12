@@ -12,13 +12,13 @@ import {
     type RaffleSlotRow,
     type RaffleWinnerRow
 } from './schema.js';
-import type { EstadoRifa } from './validators.js';
+import type { EstadoSorteo } from './validators.js';
 
 /** Una transacción de Drizzle. */
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Executor = Tx | typeof db;
 
-/** Premios distintos y suma (la columna va calificada a mano: Drizzle la deja sin tabla y se confundiría con `p.id`) de cantidades (lugares) de cada rifa, en la misma consulta. */
+/** Premios distintos y suma (la columna va calificada a mano: Drizzle la deja sin tabla y se confundiría con `p.id`) de cantidades (lugares) de cada sorteo, en la misma consulta. */
 const premiosCount = sql<number>`(select count(*) from raffle_prizes p where p.raffle_id = "raffles"."id")::int`;
 const lugaresSum = sql<number>`(select coalesce(sum(p.quantity), 0) from raffle_prizes p where p.raffle_id = "raffles"."id")::int`;
 
@@ -26,7 +26,7 @@ export type RaffleWithStats = { raffle: RaffleRow; premios: number; lugares: num
 
 const withStats = { raffle: raffles, premios: premiosCount, lugares: lugaresSum };
 
-/* ------------------------------- Rifas ------------------------------- */
+/* ------------------------------- Sorteos ------------------------------- */
 
 export async function listRaffles(eventId: string): Promise<RaffleWithStats[]> {
     return db
@@ -46,7 +46,7 @@ export async function findRaffle(raffleId: string): Promise<RaffleRow | null> {
     return row ?? null;
 }
 
-/** La rifa con el candado de fila: serializa los cambios del inventario de una misma rifa. */
+/** El sorteo con el candado de fila: serializa los cambios del inventario de un mismo sorteo. */
 export async function lockRaffle(tx: Tx, raffleId: string): Promise<RaffleRow | null> {
     const [row] = await tx.select().from(raffles).where(eq(raffles.id, raffleId)).limit(1).for('update');
     return row ?? null;
@@ -59,19 +59,19 @@ export async function insertRaffle(input: {
     raffleDate: string;
 }): Promise<RaffleRow> {
     const [row] = await db.insert(raffles).values(input).returning();
-    if (row === undefined) throw new Error('No se pudo crear la rifa');
+    if (row === undefined) throw new Error('No se pudo crear el sorteo');
     return row;
 }
 
 export async function updateRaffle(
     tx: Tx,
     raffleId: string,
-    fields: Partial<{ name: string; description: string | null; raffleDate: string; status: EstadoRifa }>
+    fields: Partial<{ name: string; description: string | null; raffleDate: string; status: EstadoSorteo }>
 ): Promise<void> {
     await tx.update(raffles).set(fields).where(eq(raffles.id, raffleId));
 }
 
-/** Borra la rifa (los premios caen en cascada). */
+/** Borra el sorteo (los premios caen en cascada). */
 export async function deleteRaffleRow(tx: Tx, raffleId: string): Promise<void> {
     await tx.delete(raffles).where(eq(raffles.id, raffleId));
 }
@@ -121,7 +121,7 @@ export async function deletePrizeRow(tx: Tx, prizeId: string): Promise<void> {
 }
 
 /**
- * Deja los premios de la rifa en el orden dado (posiciones 1..n). Primero pasa todas a negativo para no chocar con
+ * Deja los premios del sorteo en el orden dado (posiciones 1..n). Primero pasa todas a negativo para no chocar con
  * la restricción única `(raffle_id, position)` mientras se renumera.
  */
 export async function applyPrizeOrder(tx: Tx, raffleId: string, orderedIds: string[]): Promise<void> {
@@ -141,7 +141,7 @@ export async function applyPrizeOrder(tx: Tx, raffleId: string, orderedIds: stri
 
 export type SlotCounts = { enBloques: number; libres: number };
 
-/** Lugares de cada premio de la rifa: cuántos están en un bloque y cuántos sin asignar. */
+/** Lugares de cada premio del sorteo: cuántos están en un bloque y cuántos sin asignar. */
 export async function slotCountsByPrize(raffleId: string, executor: Executor = db): Promise<Map<string, SlotCounts>> {
     const rows = await executor
         .select({
@@ -155,7 +155,7 @@ export async function slotCountsByPrize(raffleId: string, executor: Executor = d
     return new Map(rows.map((row) => [row.prizeId, { enBloques: row.enBloques, libres: row.libres }]));
 }
 
-/** Todos los lugares de la rifa, agrupados por el orden del inventario (posición del premio y después el id). */
+/** Todos los lugares del sorteo, agrupados por el orden del inventario (posición del premio y después el id). */
 export async function listSlots(raffleId: string, executor: Executor = db): Promise<RaffleSlotRow[]> {
     const rows = await executor
         .select({ slot: raffleSlots })
@@ -265,7 +265,7 @@ export async function applyBlockOrder(tx: Tx, raffleId: string, orderedIds: stri
     }
 }
 
-/** El bloque con el candado de fila (se toma después del de la rifa). */
+/** El bloque con el candado de fila (se toma después del del sorteo). */
 export async function lockBlock(tx: Tx, blockId: string): Promise<RaffleBlockRow | null> {
     const [row] = await tx.select().from(raffleBlocks).where(eq(raffleBlocks.id, blockId)).limit(1).for('update');
     return row ?? null;
@@ -278,12 +278,12 @@ export async function markBlockDrawn(tx: Tx, blockId: string, drawnAt: Date): Pr
 
 /* ------------------------------- Sorteo ------------------------------- */
 
-/** Candado por evento hasta el final de la transacción: dos rifas del mismo evento sortean entre la misma gente. */
+/** Candado por evento hasta el final de la transacción: dos sorteos del mismo evento sortean entre la misma gente. */
 export async function lockEventDraws(tx: Tx, eventId: string): Promise<void> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${eventId}::text, 0))`);
 }
 
-/** Los participantes que ya ganaron un premio en el evento (de cualquier rifa). */
+/** Los participantes que ya ganaron un premio en el evento (de cualquier sorteo). */
 export async function listWinnerParticipantIds(eventId: string, executor: Executor = db): Promise<Set<string>> {
     const rows = await executor
         .select({ id: raffleWinners.eventParticipantId })
@@ -307,7 +307,7 @@ export type WinnerWithPrize = {
     prize: RafflePrizeRow;
 };
 
-/** Los ganadores de la rifa con su premio, por bloque y orden de salida. */
+/** Los ganadores del sorteo con su premio, por bloque y orden de salida. */
 export async function listWinners(raffleId: string, executor: Executor = db): Promise<WinnerWithPrize[]> {
     const rows = await executor
         .select({
@@ -350,7 +350,7 @@ export type EventWinnerRow = {
     blockNumber: number;
 };
 
-/** Todos los ganadores del evento (de todas sus rifas) por fecha de sorteo y orden de salida. */
+/** Todos los ganadores del evento (de todas sus sorteos) por fecha de sorteo y orden de salida. */
 export async function listEventWinners(eventId: string): Promise<EventWinnerRow[]> {
     return db
         .select({

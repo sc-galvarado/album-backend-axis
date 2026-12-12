@@ -201,7 +201,7 @@ export async function quitarParticipante(eventId: string, participantId: string)
             throw participantNotFound();
         }
     } catch (error) {
-        // Una clave foránea que referencia al participante (sus fotos o los ganadores de Rifas): no se puede quitar.
+        // Una clave foránea que referencia al participante (sus fotos o los ganadores de Sorteos): no se puede quitar.
         if (pgErrorCode(error) === PG_FOREIGN_KEY_VIOLATION) {
             throw conflict({
                 title: 'No se puede quitar de la lista',
@@ -263,14 +263,14 @@ export async function getEventSlug(eventId: string): Promise<string | null> {
     return (await findEventById(eventId))?.slug ?? null;
 }
 
-/** Presentes no excluidos del evento: la base de los elegibles de una rifa (Rifas les resta los ganadores). */
+/** Presentes no excluidos del evento: la base de los elegibles de un sorteo (Sorteos les resta los ganadores). */
 export async function countPresentNotExcluded(eventId: string): Promise<number> {
     return countPresentNotExcludedRows(eventId);
 }
 
 /**
- * Presentes no excluidos del evento: `{ eventParticipantId, boleto, nombre }`. Acepta la transacción de Rifas para leer
- * dentro de ella (Rifas les resta los ganadores: ese es el único cálculo de elegibles).
+ * Presentes no excluidos del evento: `{ eventParticipantId, boleto, nombre }`. Acepta la transacción de Sorteos para leer
+ * dentro de ella (Sorteos les resta los ganadores: ese es el único cálculo de elegibles).
  */
 export async function listPresentNotExcluded(eventId: string, executor?: Executor): Promise<PresentParticipantRow[]> {
     return listPresentNotExcludedRows(eventId, executor);

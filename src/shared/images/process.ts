@@ -16,7 +16,7 @@ export type ReencodedImage = { data: Buffer; width: number; height: number };
 /**
  * Detecta el formato por el contenido (JPEG, PNG o WebP) y vuelve a codificar: orientación EXIF aplicada, lado mayor
  * de `maxSide` px (sin agrandar), JPEG con la `quality` dada, fondo blanco si había transparencia y **sin metadatos**
- * (sharp no los copia). Lo usan Fotos y Rifas.
+ * (sharp no los copia). Lo usan Fotos y Sorteos.
  */
 export async function reencodeJpeg(input: Buffer, options: { maxSide: number; quality: number }): Promise<ReencodedImage> {
     try {

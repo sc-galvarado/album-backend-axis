@@ -115,7 +115,7 @@ export async function eliminarEvento(id: string): Promise<void> {
         if (pgErrorCode(error) === PG_FOREIGN_KEY_VIOLATION) {
             throw conflict({
                 title: 'No se puede eliminar',
-                message: 'El evento ya tiene participantes, fotos o rifas.'
+                message: 'El evento ya tiene participantes, fotos o sorteos.'
             });
         }
         throw error;

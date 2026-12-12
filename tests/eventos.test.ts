@@ -250,7 +250,7 @@ describe('eliminar', () => {
         expect(res.status).toBe(409);
         expect(bodyOf(res)).toMatchObject({
             title: 'No se puede eliminar',
-            message: 'El evento ya tiene participantes, fotos o rifas.',
+            message: 'El evento ya tiene participantes, fotos o sorteos.',
             data: null
         });
         expect((await get(`/api/eventos/${e.id}`)).status).toBe(200);

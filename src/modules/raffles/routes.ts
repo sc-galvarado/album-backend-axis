@@ -17,26 +17,26 @@ import {
     crearBloque,
     crearPremio,
     anularSorteo,
-    crearRifa,
-    datosDeSorteo,
-    detalleRifa,
+    crearSorteo,
+    datosDeTombola,
+    detalleSorteo,
     dividirBloques,
     editarPremio,
-    editarRifa,
+    editarSorteo,
     eliminarBloque,
     eliminarLugar,
     eliminarPremio,
-    eliminarRifa,
+    eliminarSorteo,
     ganadoresDeEvento,
     guardarFotoPremio,
-    listarRifas,
+    listarSorteos,
     moverLugar,
     prizeHasNoPhoto,
     quitarFotoPremio,
     reordenarBloques,
     reordenarPremios,
     resultadosCsv,
-    resultadosDeRifa,
+    resultadosDeSorteo,
     rutaFotoPremio,
     sortearBloque
 } from './service.js';
@@ -45,29 +45,29 @@ import {
     PRIZE_PHOTO_MESSAGE,
     bloqueParamsSchema,
     crearPremioBodySchema,
-    crearRifaBodySchema,
+    crearSorteoBodySchema,
     dividirBodySchema,
     editarPremioBodySchema,
-    editarRifaBodySchema,
-    estadoRifaBodySchema,
+    editarSorteoBodySchema,
+    estadoSorteoBodySchema,
     eventoGanadoresParamsSchema,
-    eventoRifasParamsSchema,
+    eventoSorteosParamsSchema,
     lugarParamsSchema,
     moverLugarBodySchema,
     ordenBloquesBodySchema,
     ordenPremiosBodySchema,
     premioParamsSchema,
-    rifaParamsSchema,
-    type DetalleRifaData,
+    sorteoParamsSchema,
+    type DetalleSorteoData,
     type PremioData,
     type PremiosData,
-    type RifaData,
+    type SorteoData,
     type AnularData,
     type GanadoresEventoData,
     type ResultadosData,
-    type RifasData,
+    type SorteosData,
     type SortearData,
-    type SorteoData
+    type TombolaData
 } from './validators.js';
 
 /** Traduce los errores de multer a `ApiError`. */
@@ -125,68 +125,68 @@ async function sendPrizeImage(premioId: string, res: Response, next: NextFunctio
 }
 
 /**
- * Rutas del módulo Rifas, todas del Admin (contrato: docs/api/contratos.md#feature-4-fase-1-rifas-e-inventario).
+ * Rutas del módulo Sorteos, todas del Admin (contrato: docs/api/contratos.md#feature-4-fase-1-sorteos-e-inventario).
  */
 export function createRafflesRouter(): Router {
     const router = Router();
     // Solo sobre las rutas del módulo: un `use` sin ruta tomaría todo `/api` (el 404 y los routers siguientes).
-    router.use(['/eventos/:eventoId/rifas', '/eventos/:eventoId/ganadores', '/rifas', '/premios', '/bloques', '/lugares'], requireAdmin);
+    router.use(['/eventos/:eventoId/sorteos', '/eventos/:eventoId/ganadores', '/sorteos', '/premios', '/bloques', '/lugares'], requireAdmin);
 
-    router.get('/eventos/:eventoId/rifas', validate({ params: eventoRifasParamsSchema }), async (req, res) => {
-        const rifas = await listarRifas(req.params.eventoId);
-        ok<RifasData>(res, 200, 'Rifas del evento', 'Rifas de la más nueva a la más vieja.', { rifas });
+    router.get('/eventos/:eventoId/sorteos', validate({ params: eventoSorteosParamsSchema }), async (req, res) => {
+        const sorteos = await listarSorteos(req.params.eventoId);
+        ok<SorteosData>(res, 200, 'Sorteos del evento', 'Sorteos del más nuevo al más viejo.', { sorteos });
     });
 
     router.post(
-        '/eventos/:eventoId/rifas',
-        validate({ params: eventoRifasParamsSchema, body: crearRifaBodySchema }),
+        '/eventos/:eventoId/sorteos',
+        validate({ params: eventoSorteosParamsSchema, body: crearSorteoBodySchema }),
         async (req, res) => {
-            const rifa = await crearRifa(req.params.eventoId, req.body);
-            ok<RifaData>(res, 201, 'Rifa creada', 'La rifa quedó en borrador.', { rifa });
+            const sorteo = await crearSorteo(req.params.eventoId, req.body);
+            ok<SorteoData>(res, 201, 'Sorteo creado', 'El sorteo quedó en borrador.', { sorteo });
         }
     );
 
-    router.get('/rifas/:rifaId', validate({ params: rifaParamsSchema }), async (req, res) => {
-        ok<DetalleRifaData>(res, 200, 'Rifa', 'Detalle de la rifa.', await detalleRifa(req.params.rifaId));
+    router.get('/sorteos/:sorteoId', validate({ params: sorteoParamsSchema }), async (req, res) => {
+        ok<DetalleSorteoData>(res, 200, 'Sorteo', 'Detalle del sorteo.', await detalleSorteo(req.params.sorteoId));
     });
 
     router.patch(
-        '/rifas/:rifaId',
-        validate({ params: rifaParamsSchema, body: editarRifaBodySchema }),
+        '/sorteos/:sorteoId',
+        validate({ params: sorteoParamsSchema, body: editarSorteoBodySchema }),
         async (req, res) => {
-            const rifa = await editarRifa(req.params.rifaId, req.body);
-            ok<RifaData>(res, 200, 'Rifa guardada', 'Guardamos los datos de la rifa.', { rifa });
+            const sorteo = await editarSorteo(req.params.sorteoId, req.body);
+            ok<SorteoData>(res, 200, 'Sorteo guardado', 'Guardamos los datos del sorteo.', { sorteo });
         }
     );
 
     router.put(
-        '/rifas/:rifaId/estado',
-        validate({ params: rifaParamsSchema, body: estadoRifaBodySchema }),
+        '/sorteos/:sorteoId/estado',
+        validate({ params: sorteoParamsSchema, body: estadoSorteoBodySchema }),
         async (req, res) => {
-            const rifa = await cambiarEstado(req.params.rifaId, req.body.estado);
-            ok<RifaData>(res, 200, 'Estado actualizado', `La rifa quedó ${rifa.estado}.`, { rifa });
+            const sorteo = await cambiarEstado(req.params.sorteoId, req.body.estado);
+            ok<SorteoData>(res, 200, 'Estado actualizado', `El sorteo quedó ${sorteo.estado}.`, { sorteo });
         }
     );
 
-    router.delete('/rifas/:rifaId', validate({ params: rifaParamsSchema }), async (req, res) => {
-        await eliminarRifa(req.params.rifaId);
-        ok(res, 200, 'Rifa eliminada', 'La rifa y su inventario se eliminaron.', null);
+    router.delete('/sorteos/:sorteoId', validate({ params: sorteoParamsSchema }), async (req, res) => {
+        await eliminarSorteo(req.params.sorteoId);
+        ok(res, 200, 'Sorteo eliminado', 'El sorteo y su inventario se eliminaron.', null);
     });
 
     router.post(
-        '/rifas/:rifaId/premios',
-        validate({ params: rifaParamsSchema, body: crearPremioBodySchema }),
+        '/sorteos/:sorteoId/premios',
+        validate({ params: sorteoParamsSchema, body: crearPremioBodySchema }),
         async (req, res) => {
-            const premio = await crearPremio(req.params.rifaId, req.body);
+            const premio = await crearPremio(req.params.sorteoId, req.body);
             ok<PremioData>(res, 201, 'Premio agregado', 'El premio quedó al final del orden.', { premio });
         }
     );
 
     router.put(
-        '/rifas/:rifaId/premios/orden',
-        validate({ params: rifaParamsSchema, body: ordenPremiosBodySchema }),
+        '/sorteos/:sorteoId/premios/orden',
+        validate({ params: sorteoParamsSchema, body: ordenPremiosBodySchema }),
         async (req, res) => {
-            const premios = await reordenarPremios(req.params.rifaId, req.body.premioIds);
+            const premios = await reordenarPremios(req.params.sorteoId, req.body.premioIds);
             ok<PremiosData>(res, 200, 'Orden guardado', 'Guardamos el orden de los premios.', { premios });
         }
     );
@@ -240,30 +240,30 @@ export function createRafflesRouter(): Router {
     /* ------------------------------- Bloques y lugares (fase 2): todos responden el detalle ------------------------------- */
 
     router.post(
-        '/rifas/:rifaId/bloques/dividir',
-        validate({ params: rifaParamsSchema, body: dividirBodySchema }),
+        '/sorteos/:sorteoId/bloques/dividir',
+        validate({ params: sorteoParamsSchema, body: dividirBodySchema }),
         async (req, res) => {
-            const data = await dividirBloques(req.params.rifaId, req.body.tamano);
-            ok<DetalleRifaData>(res, 200, 'Bloques armados', 'Repartimos los lugares en bloques.', data);
+            const data = await dividirBloques(req.params.sorteoId, req.body.tamano);
+            ok<DetalleSorteoData>(res, 200, 'Bloques armados', 'Repartimos los lugares en bloques.', data);
         }
     );
 
-    router.post('/rifas/:rifaId/bloques', validate({ params: rifaParamsSchema }), async (req, res) => {
-        ok<DetalleRifaData>(res, 200, 'Bloque agregado', 'El bloque quedó al final.', await crearBloque(req.params.rifaId));
+    router.post('/sorteos/:sorteoId/bloques', validate({ params: sorteoParamsSchema }), async (req, res) => {
+        ok<DetalleSorteoData>(res, 200, 'Bloque agregado', 'El bloque quedó al final.', await crearBloque(req.params.sorteoId));
     });
 
     router.put(
-        '/rifas/:rifaId/bloques/orden',
-        validate({ params: rifaParamsSchema, body: ordenBloquesBodySchema }),
+        '/sorteos/:sorteoId/bloques/orden',
+        validate({ params: sorteoParamsSchema, body: ordenBloquesBodySchema }),
         async (req, res) => {
-            const data = await reordenarBloques(req.params.rifaId, req.body.bloqueIds);
-            ok<DetalleRifaData>(res, 200, 'Orden guardado', 'Guardamos el orden de los bloques.', data);
+            const data = await reordenarBloques(req.params.sorteoId, req.body.bloqueIds);
+            ok<DetalleSorteoData>(res, 200, 'Orden guardado', 'Guardamos el orden de los bloques.', data);
         }
     );
 
     router.delete('/bloques/:bloqueId', validate({ params: bloqueParamsSchema }), async (req, res) => {
         const data = await eliminarBloque(req.params.bloqueId);
-        ok<DetalleRifaData>(res, 200, 'Bloque eliminado', 'Sus lugares quedaron sin asignar.', data);
+        ok<DetalleSorteoData>(res, 200, 'Bloque eliminado', 'Sus lugares quedaron sin asignar.', data);
     });
 
     router.put(
@@ -271,13 +271,13 @@ export function createRafflesRouter(): Router {
         validate({ params: lugarParamsSchema, body: moverLugarBodySchema }),
         async (req, res) => {
             const data = await moverLugar(req.params.lugarId, req.body.bloqueId);
-            ok<DetalleRifaData>(res, 200, 'Lugar movido', 'Guardamos el cambio.', data);
+            ok<DetalleSorteoData>(res, 200, 'Lugar movido', 'Guardamos el cambio.', data);
         }
     );
 
     router.delete('/lugares/:lugarId', validate({ params: lugarParamsSchema }), async (req, res) => {
         const data = await eliminarLugar(req.params.lugarId);
-        ok<DetalleRifaData>(res, 200, 'Lugar eliminado', 'Bajamos la cantidad del premio.', data);
+        ok<DetalleSorteoData>(res, 200, 'Lugar eliminado', 'Bajamos la cantidad del premio.', data);
     });
 
     /* ------------------------------- Sorteo (fase 3) ------------------------------- */
@@ -287,8 +287,8 @@ export function createRafflesRouter(): Router {
         ok<SortearData>(res, 200, 'Bloque sorteado', `Sorteamos el bloque ${data.bloque.numero}.`, data);
     });
 
-    router.get('/rifas/:rifaId/sorteo', validate({ params: rifaParamsSchema }), async (req, res) => {
-        ok<SorteoData>(res, 200, 'Sorteo', 'Datos de la pantalla de sorteo.', await datosDeSorteo(req.params.rifaId));
+    router.get('/sorteos/:sorteoId/tombola', validate({ params: sorteoParamsSchema }), async (req, res) => {
+        ok<TombolaData>(res, 200, 'Tómbola', 'Datos de la tómbola.', await datosDeTombola(req.params.sorteoId));
     });
 
     /* ------------------------------- Resultados y repetir sorteo (fase 4) ------------------------------- */
@@ -298,12 +298,12 @@ export function createRafflesRouter(): Router {
         ok<AnularData>(res, 200, 'Sorteo anulado', `Anulamos el sorteo del bloque ${data.bloque.numero}.`, data);
     });
 
-    router.get('/rifas/:rifaId/resultados', validate({ params: rifaParamsSchema }), async (req, res) => {
-        ok<ResultadosData>(res, 200, 'Resultados', 'Resultados de la rifa.', await resultadosDeRifa(req.params.rifaId));
+    router.get('/sorteos/:sorteoId/resultados', validate({ params: sorteoParamsSchema }), async (req, res) => {
+        ok<ResultadosData>(res, 200, 'Resultados', 'Resultados del sorteo.', await resultadosDeSorteo(req.params.sorteoId));
     });
 
-    router.get('/rifas/:rifaId/resultados.csv', validate({ params: rifaParamsSchema }), async (req, res) => {
-        const { filename, csv } = await resultadosCsv(req.params.rifaId);
+    router.get('/sorteos/:sorteoId/resultados.csv', validate({ params: sorteoParamsSchema }), async (req, res) => {
+        const { filename, csv } = await resultadosCsv(req.params.sorteoId);
         res.status(200)
             .set({
                 'Content-Type': 'text/csv; charset=utf-8',
@@ -316,7 +316,7 @@ export function createRafflesRouter(): Router {
 
     router.get('/eventos/:eventoId/ganadores', validate({ params: eventoGanadoresParamsSchema }), async (req, res) => {
         const data = await ganadoresDeEvento(req.params.eventoId);
-        ok<GanadoresEventoData>(res, 200, 'Ganadores del evento', 'Ganadores de todas las rifas del evento.', data);
+        ok<GanadoresEventoData>(res, 200, 'Ganadores del evento', 'Ganadores de todos los sorteos del evento.', data);
     });
 
     return router;

@@ -412,7 +412,7 @@ export async function listParticipantNames(
     return new Map(rows.map((row) => [row.id, { name: row.name, ticketNumber: row.ticketNumber }]));
 }
 
-/** Cuántos participantes del evento están presentes y no están excluidos (la base de los elegibles de una rifa). */
+/** Cuántos participantes del evento están presentes y no están excluidos (la base de los elegibles de un sorteo). */
 export async function countPresentNotExcludedRows(eventId: string): Promise<number> {
     const [row] = await db
         .select({ total: count() })
@@ -432,7 +432,7 @@ export type Executor = typeof db | Tx;
 
 export type PresentParticipantRow = { eventParticipantId: string; boleto: number; nombre: string };
 
-/** Los participantes del evento presentes y no excluidos, por boleto (la base de los elegibles de una rifa). */
+/** Los participantes del evento presentes y no excluidos, por boleto (la base de los elegibles de un sorteo). */
 export async function listPresentNotExcludedRows(
     eventId: string,
     executor: Executor = db

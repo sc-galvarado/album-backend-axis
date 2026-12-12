@@ -1,16 +1,16 @@
 import { z } from 'zod';
 
-/* ------------------------------- Feature 4, fase 1: rifas e inventario ------------------------------- */
+/* ------------------------------- Feature 4, fase 1: sorteos e inventario ------------------------------- */
 
-export const RAFFLE_NAME_MESSAGE = 'Escribí el nombre de la rifa (3 a 120 caracteres).';
+export const RAFFLE_NAME_MESSAGE = 'Escribí el nombre del sorteo (3 a 120 caracteres).';
 export const RAFFLE_DESCRIPTION_MESSAGE = 'La descripción admite hasta 500 caracteres.';
-export const RAFFLE_DATE_MESSAGE = 'Elegí la fecha de la rifa.';
-export const RAFFLE_STATE_MESSAGE = 'El estado tiene que ser borrador, abierta o cerrada.';
+export const RAFFLE_DATE_MESSAGE = 'Elegí la fecha del sorteo.';
+export const RAFFLE_STATE_MESSAGE = 'El estado tiene que ser borrador, abierto o cerrado.';
 export const PRIZE_NAME_MESSAGE = 'Escribí el nombre del premio (2 a 120 caracteres).';
 export const PRIZE_QUANTITY_MESSAGE = 'La cantidad tiene que ser un número entero entre 1 y 1000.';
-export const PRIZE_ORDER_MESSAGE = 'Mandá exactamente los premios de la rifa, sin repetir ninguno.';
+export const PRIZE_ORDER_MESSAGE = 'Mandá exactamente los premios del sorteo, sin repetir ninguno.';
 export const PRIZE_PHOTO_MESSAGE = 'Subí una foto JPEG, PNG o WebP en el campo foto.';
-export const ESTADOS_RIFA = ['borrador', 'abierta', 'cerrada'] as const;
+export const ESTADOS_SORTEO = ['borrador', 'abierto', 'cerrado'] as const;
 export const ESTADOS_BLOQUE = ['pendiente', 'sorteado'] as const;
 export const BLOCK_SIZE_MESSAGE = 'El tamaño del bloque tiene que ser un número entero entre 1 y 100.';
 export const BLOCK_ORDER_MESSAGE = 'Mandá exactamente los bloques pendientes, sin repetir ninguno.';
@@ -59,33 +59,33 @@ const quantitySchema = z
     .max(PRIZE_QUANTITY_MAX, { message: PRIZE_QUANTITY_MESSAGE });
 
 /** Params de las rutas. */
-export const eventoRifasParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
-export const rifaParamsSchema = z.object({ rifaId: z.uuid({ message: 'El id de la rifa no es válido.' }) });
+export const eventoSorteosParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
+export const sorteoParamsSchema = z.object({ sorteoId: z.uuid({ message: 'El id del sorteo no es válido.' }) });
 export const premioParamsSchema = z.object({ premioId: z.uuid({ message: 'El id del premio no es válido.' }) });
 
-/** Body de POST /api/eventos/:eventoId/rifas (sin `fecha` se usa la del evento). */
-export const crearRifaBodySchema = z.object({
+/** Body de POST /api/eventos/:eventoId/sorteos (sin `fecha` se usa la del evento). */
+export const crearSorteoBodySchema = z.object({
     nombre: nameSchema,
     descripcion: descriptionSchema.optional(),
     fecha: dateSchema.optional()
 });
-export type CrearRifaBody = z.output<typeof crearRifaBodySchema>;
+export type CrearSorteoBody = z.output<typeof crearSorteoBodySchema>;
 
-/** Body de PATCH /api/rifas/:rifaId */
-export const editarRifaBodySchema = z.object({
+/** Body de PATCH /api/sorteos/:sorteoId */
+export const editarSorteoBodySchema = z.object({
     nombre: nameSchema.optional(),
     descripcion: descriptionSchema.optional(),
     fecha: dateSchema.optional()
 });
-export type EditarRifaBody = z.output<typeof editarRifaBodySchema>;
+export type EditarSorteoBody = z.output<typeof editarSorteoBodySchema>;
 
-/** Body de PUT /api/rifas/:rifaId/estado */
-export const estadoRifaBodySchema = z.object({
-    estado: z.enum(ESTADOS_RIFA, { message: RAFFLE_STATE_MESSAGE })
+/** Body de PUT /api/sorteos/:sorteoId/estado */
+export const estadoSorteoBodySchema = z.object({
+    estado: z.enum(ESTADOS_SORTEO, { message: RAFFLE_STATE_MESSAGE })
 });
-export type EstadoRifa = (typeof ESTADOS_RIFA)[number];
+export type EstadoSorteo = (typeof ESTADOS_SORTEO)[number];
 
-/** Body de POST /api/rifas/:rifaId/premios */
+/** Body de POST /api/sorteos/:sorteoId/premios */
 export const crearPremioBodySchema = z.object({ nombre: prizeNameSchema, cantidad: quantitySchema });
 
 /** Body de PATCH /api/premios/:premioId */
@@ -94,7 +94,7 @@ export const editarPremioBodySchema = z.object({
     cantidad: quantitySchema.optional()
 });
 
-/** Body de PUT /api/rifas/:rifaId/premios/orden (exactamente los premios de la rifa; el orden lo da la posición). */
+/** Body de PUT /api/sorteos/:sorteoId/premios/orden (exactamente los premios del sorteo; el orden lo da la posición). */
 export const ordenPremiosBodySchema = z.object({
     premioIds: z.array(z.uuid({ message: PRIZE_ORDER_MESSAGE }), { message: PRIZE_ORDER_MESSAGE })
 });
@@ -103,7 +103,7 @@ export const ordenPremiosBodySchema = z.object({
 export const bloqueParamsSchema = z.object({ bloqueId: z.uuid({ message: 'El id del bloque no es válido.' }) });
 export const lugarParamsSchema = z.object({ lugarId: z.uuid({ message: 'El id del lugar no es válido.' }) });
 
-/** Body de POST /api/rifas/:rifaId/bloques/dividir */
+/** Body de POST /api/sorteos/:sorteoId/bloques/dividir */
 export const dividirBodySchema = z.object({
     tamano: z
         .number({ message: BLOCK_SIZE_MESSAGE })
@@ -112,7 +112,7 @@ export const dividirBodySchema = z.object({
         .max(100, { message: BLOCK_SIZE_MESSAGE })
 });
 
-/** Body de PUT /api/rifas/:rifaId/bloques/orden (exactamente los bloques pendientes; van después de los sorteados). */
+/** Body de PUT /api/sorteos/:sorteoId/bloques/orden (exactamente los bloques pendientes; van después de los sorteados). */
 export const ordenBloquesBodySchema = z.object({
     bloqueIds: z.array(z.uuid({ message: BLOCK_ORDER_MESSAGE }), { message: BLOCK_ORDER_MESSAGE })
 });
@@ -122,17 +122,17 @@ export const moverLugarBodySchema = z.object({
     bloqueId: z.uuid({ message: SLOT_BLOCK_MESSAGE }).nullable()
 });
 
-/** La rifa en las respuestas del Admin (un solo serializador). */
-export const rifaSchema = z.object({
+/** El sorteo en las respuestas del Admin (un solo serializador). */
+export const sorteoSchema = z.object({
     id: z.uuid(),
     nombre: z.string(),
     descripcion: z.string().nullable(),
     fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    estado: z.enum(ESTADOS_RIFA),
+    estado: z.enum(ESTADOS_SORTEO),
     premios: z.number().int().min(0),
     lugares: z.number().int().min(0)
 });
-export type Rifa = z.infer<typeof rifaSchema>;
+export type Sorteo = z.infer<typeof sorteoSchema>;
 
 /** `enBloques` y `libres` suman `cantidad`: los lugares del premio que están en un bloque y los que no. */
 export const premioSchema = z.object({
@@ -147,8 +147,8 @@ export const premioSchema = z.object({
 export type Premio = z.infer<typeof premioSchema>;
 
 /** `data` de cada respuesta. */
-export const rifasDataSchema = z.object({ rifas: z.array(rifaSchema) });
-export const rifaDataSchema = z.object({ rifa: rifaSchema });
+export const sorteosDataSchema = z.object({ sorteos: z.array(sorteoSchema) });
+export const sorteoDataSchema = z.object({ sorteo: sorteoSchema });
 /** Un lugar: una unidad de un premio. Dentro de un bloque no tiene orden (los premios se reparten al azar). */
 export const lugarSchema = z.object({ id: z.uuid(), premioId: z.uuid() });
 export type Lugar = z.infer<typeof lugarSchema>;
@@ -177,9 +177,9 @@ export const bloqueSchema = z.object({
 });
 export type Bloque = z.infer<typeof bloqueSchema>;
 
-/** `data` de GET /api/rifas/:rifaId y de todas las operaciones de bloques y lugares. */
-export const detalleRifaDataSchema = z.object({
-    rifa: rifaSchema,
+/** `data` de GET /api/sorteos/:sorteoId y de todas las operaciones de bloques y lugares. */
+export const detalleSorteoDataSchema = z.object({
+    sorteo: sorteoSchema,
     evento: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), slug: z.string() }),
     premios: z.array(premioSchema),
     bloques: z.array(bloqueSchema),
@@ -195,16 +195,16 @@ export const detalleRifaDataSchema = z.object({
 });
 export const premioDataSchema = z.object({ premio: premioSchema });
 export const premiosDataSchema = z.object({ premios: z.array(premioSchema) });
-export type RifasData = z.infer<typeof rifasDataSchema>;
-export type RifaData = z.infer<typeof rifaDataSchema>;
-export type DetalleRifaData = z.infer<typeof detalleRifaDataSchema>;
+export type SorteosData = z.infer<typeof sorteosDataSchema>;
+export type SorteoData = z.infer<typeof sorteoDataSchema>;
+export type DetalleSorteoData = z.infer<typeof detalleSorteoDataSchema>;
 export type PremioData = z.infer<typeof premioDataSchema>;
 export type PremiosData = z.infer<typeof premiosDataSchema>;
 
 /* ------------------------------- Feature 4, fase 3: sorteo ------------------------------- */
 
-export const DRAW_NOT_OPEN_TITLE = 'La rifa no está abierta';
-export const DRAW_NOT_OPEN_MESSAGE = 'Abrila para sortear.';
+export const DRAW_NOT_OPEN_TITLE = 'El sorteo no está abierto';
+export const DRAW_NOT_OPEN_MESSAGE = 'Abrilo para sortear.';
 
 /** `data` de POST /api/bloques/:bloqueId/sortear */
 export const sortearDataSchema = z.object({
@@ -222,7 +222,7 @@ export const premioDeBloqueSchema = z.object({
     cantidad: z.number().int().min(1)
 });
 
-export const bloqueSorteoSchema = z.object({
+export const bloqueTombolaSchema = z.object({
     id: z.uuid(),
     numero: z.number().int().min(1),
     estado: z.enum(ESTADOS_BLOQUE),
@@ -232,21 +232,21 @@ export const bloqueSorteoSchema = z.object({
     ganadores: z.array(ganadorSchema)
 });
 
-/** `data` de GET /api/rifas/:rifaId/sorteo */
-export const sorteoDataSchema = z.object({
-    rifa: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_RIFA) }),
+/** `data` de GET /api/sorteos/:sorteoId/tombola */
+export const tombolaDataSchema = z.object({
+    sorteo: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_SORTEO) }),
     evento: z.object({ id: z.uuid(), nombre: z.string() }),
     elegibles: z.number().int().min(0),
     premiosPorSortear: z.number().int().min(0),
     ganadoresTotal: z.number().int().min(0),
-    bloques: z.array(bloqueSorteoSchema)
+    bloques: z.array(bloqueTombolaSchema)
 });
-export type SorteoData = z.infer<typeof sorteoDataSchema>;
+export type TombolaData = z.infer<typeof tombolaDataSchema>;
 
 /* ------------------------------- Feature 4, fase 4: resultados y repetir sorteo ------------------------------- */
 
 export const NOT_DRAWN_TITLE = 'El bloque no está sorteado';
-export const NOT_DRAWN_MESSAGE = 'Solo se puede repetir el sorteo de un bloque sorteado.';
+export const NOT_DRAWN_MESSAGE = 'Solo se puede volver a sortear un bloque sorteado.';
 
 /** Params de las rutas del evento (ganadores) y de los resultados. */
 export const eventoGanadoresParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
@@ -276,9 +276,9 @@ export const premioSinSortearSchema = z.object({
     cantidad: z.number().int().min(1)
 });
 
-/** `data` de GET /api/rifas/:rifaId/resultados */
+/** `data` de GET /api/sorteos/:sorteoId/resultados */
 export const resultadosDataSchema = z.object({
-    rifa: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_RIFA) }),
+    sorteo: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_SORTEO) }),
     evento: z.object({ id: z.uuid(), nombre: z.string() }),
     totales: z.object({
         premios: z.number().int().min(0),
@@ -297,7 +297,7 @@ export const ganadorEventoSchema = z.object({
     boleto: z.number().int().min(1),
     nombre: z.string(),
     premio: z.object({ id: z.uuid(), nombre: z.string() }),
-    rifa: z.object({ id: z.uuid(), nombre: z.string() }),
+    sorteo: z.object({ id: z.uuid(), nombre: z.string() }),
     bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
     sorteadoEn: z.iso.datetime()
 });

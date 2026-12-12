@@ -27,7 +27,7 @@ describe('el azar', () => {
     it('los premios se reparten según la mezcla y no según el orden del bloque', async () => {
         const eventId = await kit.newEvent();
         await kit.addPersonas(eventId, 4);
-        const r = await kit.newRifa(eventId, [['Premio A', 1], ['Premio B', 1], ['Premio C', 1]], 3);
+        const r = await kit.newSorteo(eventId, [['Premio A', 1], ['Premio B', 1], ['Premio C', 1]], 3);
         const block = r.detalle.bloques[0];
         // El bloque tiene los lugares agrupados por inventario: A, B, C.
         expect(block?.lugares.map((l) => l.premioId)).toEqual(r.premios.map((p) => p.id));

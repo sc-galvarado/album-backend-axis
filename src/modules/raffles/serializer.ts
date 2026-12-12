@@ -1,8 +1,8 @@
 import type { SlotCounts } from './repository.js';
 import type { RaffleBlockRow, RafflePrizeRow, RaffleRow, RaffleSlotRow } from './schema.js';
-import type { Bloque, Ganador, Lugar, Premio, Rifa } from './validators.js';
+import type { Bloque, Ganador, Lugar, Premio, Sorteo } from './validators.js';
 
-export function toRifa(raffle: RaffleRow, stats: { premios: number; lugares: number }): Rifa {
+export function toSorteo(raffle: RaffleRow, stats: { premios: number; lugares: number }): Sorteo {
     return {
         id: raffle.id,
         nombre: raffle.name,

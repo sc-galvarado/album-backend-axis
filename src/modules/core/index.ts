@@ -16,7 +16,7 @@ export {
     resolveEventEntryById,
     type EventEntry
 } from './event-participant-service.js';
-/** Tablas que Fotos y Rifas referencian solo para sus FK (los datos se leen por el servicio de Core). */
+/** Tablas que Fotos y Sorteos referencian solo para sus FK (los datos se leen por el servicio de Core). */
 export { eventParticipants, events } from './schema.js';
 export type { Executor as CoreExecutor, PresentParticipantRow } from './event-participant-repository.js';
 export { renderQr, requireEvent } from './event-service.js';

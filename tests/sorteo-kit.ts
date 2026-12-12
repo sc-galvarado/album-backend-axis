@@ -9,17 +9,17 @@ import { SESSION_COOKIE_NAME, createSessionToken } from '../src/modules/core/ses
 import type { EventoData, ParticipanteEvento, ParticipanteEventoData } from '../src/modules/core/validators.js';
 import { raffles } from '../src/modules/raffles/schema.js';
 import type {
-    DetalleRifaData,
+    DetalleSorteoData,
     Premio,
     PremioData,
-    Rifa,
-    RifaData,
+    Sorteo,
+    SorteoData,
     SortearData,
-    SorteoData
+    TombolaData
 } from '../src/modules/raffles/validators.js';
 import { bodyOf } from './helpers.js';
 
-/** Utilidades de las pruebas del sorteo (feature 4, fase 3): crean eventos, gente, rifas y bloques por la API. */
+/** Utilidades de las pruebas del sorteo (feature 4, fase 3): crean eventos, gente, sorteos y bloques por la API. */
 export function createSorteoKit(app: Express, label: string) {
     const RUN = randomUUID().slice(0, 8).replace(/[0-9]/g, 'q');
     const SLUG_PREFIX = `zz${label}-${RUN}`;
@@ -70,26 +70,26 @@ export function createSorteoKit(app: Express, label: string) {
         return result;
     }
 
-    /** Una rifa `abierta` con los premios dados, divididos en bloques de `tamano`. */
-    async function newRifa(
+    /** Un sorteo `abierto` con los premios dados, divididos en bloques de `tamano`. */
+    async function newSorteo(
         eventId: string,
         premios: [string, number][],
         tamano: number,
-        estado: 'borrador' | 'abierta' | 'cerrada' = 'abierta'
-    ): Promise<{ rifa: Rifa; premios: Premio[]; detalle: DetalleRifaData }> {
-        const res = await admin.post(`/api/eventos/${eventId}/rifas`, { nombre: 'Rifa de sorteo' });
+        estado: 'borrador' | 'abierto' | 'cerrado' = 'abierto'
+    ): Promise<{ sorteo: Sorteo; premios: Premio[]; detalle: DetalleSorteoData }> {
+        const res = await admin.post(`/api/eventos/${eventId}/sorteos`, { nombre: 'Sorteo de sorteo' });
         expect(res.status).toBe(201);
-        const rifa = bodyOf<RifaData>(res).data.rifa;
+        const sorteo = bodyOf<SorteoData>(res).data.sorteo;
         const created: Premio[] = [];
         for (const [nombre, cantidad] of premios) {
-            const p = await admin.post(`/api/rifas/${rifa.id}/premios`, { nombre, cantidad });
+            const p = await admin.post(`/api/sorteos/${sorteo.id}/premios`, { nombre, cantidad });
             expect(p.status).toBe(201);
             created.push(bodyOf<PremioData>(p).data.premio);
         }
-        const split = await admin.post(`/api/rifas/${rifa.id}/bloques/dividir`, { tamano });
+        const split = await admin.post(`/api/sorteos/${sorteo.id}/bloques/dividir`, { tamano });
         expect(split.status).toBe(200);
-        if (estado !== 'borrador') expect((await admin.put(`/api/rifas/${rifa.id}/estado`, { estado })).status).toBe(200);
-        return { rifa, premios: created, detalle: bodyOf<DetalleRifaData>(split).data };
+        if (estado !== 'borrador') expect((await admin.put(`/api/sorteos/${sorteo.id}/estado`, { estado })).status).toBe(200);
+        return { sorteo, premios: created, detalle: bodyOf<DetalleSorteoData>(split).data };
     }
 
     const sortear = (bloqueId: string) => admin.post(`/api/bloques/${bloqueId}/sortear`);
@@ -98,15 +98,15 @@ export function createSorteoKit(app: Express, label: string) {
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         return bodyOf<SortearData>(res).data;
     };
-    const detalle = async (rifaId: string): Promise<DetalleRifaData> => {
-        const res = await admin.get(`/api/rifas/${rifaId}`);
+    const detalle = async (sorteoId: string): Promise<DetalleSorteoData> => {
+        const res = await admin.get(`/api/sorteos/${sorteoId}`);
         expect(res.status).toBe(200);
-        return bodyOf<DetalleRifaData>(res).data;
+        return bodyOf<DetalleSorteoData>(res).data;
     };
-    const sorteo = async (rifaId: string): Promise<SorteoData> => {
-        const res = await admin.get(`/api/rifas/${rifaId}/sorteo`);
+    const tombola = async (sorteoId: string): Promise<TombolaData> => {
+        const res = await admin.get(`/api/sorteos/${sorteoId}/tombola`);
         expect(res.status).toBe(200);
-        return bodyOf<SorteoData>(res).data;
+        return bodyOf<TombolaData>(res).data;
     };
 
     async function cleanup(): Promise<void> {
@@ -124,5 +124,5 @@ export function createSorteoKit(app: Express, label: string) {
         await closeDb();
     }
 
-    return { admin, newEvent, addPersona, addPersonas, newRifa, sortear, sortearOk, detalle, sorteo, cleanup };
+    return { admin, newEvent, addPersona, addPersonas, newSorteo, sortear, sortearOk, detalle, tombola, cleanup };
 }

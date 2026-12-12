@@ -52,7 +52,7 @@ import {
 } from './repository.js';
 import type { RafflePrizeRow, RaffleRow } from './schema.js';
 import { buildCsv } from '../../shared/csv.js';
-import { fotoUrlDe, toBloques, toGanador, toLugar, toPremio, toRifa } from './serializer.js';
+import { fotoUrlDe, toBloques, toGanador, toLugar, toPremio, toSorteo } from './serializer.js';
 import {
     BLOCK_ORDER_MESSAGE,
     NOT_DRAWN_MESSAGE,
@@ -61,44 +61,44 @@ import {
     DRAW_NOT_OPEN_TITLE,
     PRIZE_ORDER_MESSAGE,
     PRIZE_PHOTO_SIDE,
-    type CrearRifaBody,
-    type DetalleRifaData,
-    type SorteoData,
+    type CrearSorteoBody,
+    type DetalleSorteoData,
+    type TombolaData,
     type AnularData,
     type GanadoresEventoData,
     type ResultadosData,
     type SortearData,
-    type EditarRifaBody,
-    type EstadoRifa,
+    type EditarSorteoBody,
+    type EstadoSorteo,
     type Ganador,
     type Premio,
-    type Rifa
+    type Sorteo
 } from './validators.js';
 import { validationError } from '../../shared/http/errors.js';
 
 export const raffleNotFound = () =>
-    notFound({ title: 'Rifa no encontrada', message: 'Puede que la hayan eliminado. Actualizá la lista.' });
+    notFound({ title: 'Sorteo no encontrado', message: 'Puede que lo hayan eliminado. Actualizá la lista.' });
 export const prizeNotFound = () =>
     notFound({ title: 'Premio no encontrado', message: 'Puede que lo hayan eliminado. Actualizá la lista.' });
 export const prizeHasNoPhoto = () =>
     notFound({ title: 'El premio no tiene foto', message: 'Subí una foto para este premio.' });
 const raffleClosed = () =>
-    conflict({ title: 'La rifa está cerrada', message: 'Volvé a abrirla para cambiar el inventario.' });
+    conflict({ title: 'El sorteo está cerrado', message: 'Volvé a abrirlo para cambiar el inventario.' });
 
-/* ------------------------------- Rifas ------------------------------- */
+/* ------------------------------- Sorteos ------------------------------- */
 
-async function rifaDe(raffleId: string, executor?: Tx): Promise<Rifa> {
+async function sorteoDe(raffleId: string, executor?: Tx): Promise<Sorteo> {
     const row = await findRaffleWithStats(raffleId, executor);
     if (row === null) throw raffleNotFound();
-    return toRifa(row.raffle, row);
+    return toSorteo(row.raffle, row);
 }
 
-export async function listarRifas(eventoId: string): Promise<Rifa[]> {
+export async function listarSorteos(eventoId: string): Promise<Sorteo[]> {
     await requireEvent(eventoId);
-    return (await listRaffles(eventoId)).map((row) => toRifa(row.raffle, row));
+    return (await listRaffles(eventoId)).map((row) => toSorteo(row.raffle, row));
 }
 
-export async function crearRifa(eventoId: string, body: CrearRifaBody): Promise<Rifa> {
+export async function crearSorteo(eventoId: string, body: CrearSorteoBody): Promise<Sorteo> {
     const evento = await requireEvent(eventoId);
     const row = await insertRaffle({
         eventId: eventoId,
@@ -106,10 +106,10 @@ export async function crearRifa(eventoId: string, body: CrearRifaBody): Promise<
         description: body.descripcion ?? null,
         raffleDate: body.fecha ?? evento.eventDate
     });
-    return toRifa(row, { premios: 0, lugares: 0 });
+    return toSorteo(row, { premios: 0, lugares: 0 });
 }
 
-export async function detalleRifa(raffleId: string): Promise<DetalleRifaData> {
+export async function detalleSorteo(raffleId: string): Promise<DetalleSorteoData> {
     const found = await findRaffleWithStats(raffleId);
     if (found === null) throw raffleNotFound();
     const [evento, prizes, counts, slots, blocks, elegibles] = await Promise.all([
@@ -123,7 +123,7 @@ export async function detalleRifa(raffleId: string): Promise<DetalleRifaData> {
     const bloques = toBloques(blocks, slots, await ganadoresPorBloque(raffleId));
     const sinAsignar = slots.filter((slot) => slot.blockId === null);
     return {
-        rifa: toRifa(found.raffle, found),
+        sorteo: toSorteo(found.raffle, found),
         evento: { id: evento.id, nombre: evento.name, fecha: evento.eventDate, slug: evento.slug },
         premios: prizes.map((prize) => toPremio(prize, counts.get(prize.id))),
         bloques,
@@ -140,8 +140,8 @@ export async function detalleRifa(raffleId: string): Promise<DetalleRifaData> {
 }
 
 /**
- * Corre `fn` dentro de una transacción con la rifa bloqueada. `closedCheck` (por defecto sí): una rifa cerrada es de
- * solo lectura (409). 404 si la rifa no existe.
+ * Corre `fn` dentro de una transacción con el sorteo bloqueado. `closedCheck` (por defecto sí): un sorteo cerrado es de
+ * solo lectura (409). 404 si el sorteo no existe.
  */
 async function withRaffle<T>(
     raffleId: string,
@@ -151,37 +151,37 @@ async function withRaffle<T>(
     return db.transaction(async (tx) => {
         const raffle = await lockRaffle(tx, raffleId);
         if (raffle === null) throw raffleNotFound();
-        if (raffle.status === 'cerrada' && options.allowClosed !== true) throw raffleClosed();
+        if (raffle.status === 'cerrado' && options.allowClosed !== true) throw raffleClosed();
         return fn(tx, raffle);
     });
 }
 
-export async function editarRifa(raffleId: string, body: EditarRifaBody): Promise<Rifa> {
+export async function editarSorteo(raffleId: string, body: EditarSorteoBody): Promise<Sorteo> {
     return withRaffle(raffleId, {}, async (tx) => {
         await updateRaffle(tx, raffleId, {
             ...(body.nombre === undefined ? {} : { name: body.nombre }),
             ...(body.descripcion === undefined ? {} : { description: body.descripcion }),
             ...(body.fecha === undefined ? {} : { raffleDate: body.fecha })
         });
-        return rifaDe(raffleId, tx);
+        return sorteoDe(raffleId, tx);
     });
 }
 
 /** Cualquier cambio de estado vale (también reabrir); repetir el estado no cambia nada. */
-export async function cambiarEstado(raffleId: string, estado: EstadoRifa): Promise<Rifa> {
+export async function cambiarEstado(raffleId: string, estado: EstadoSorteo): Promise<Sorteo> {
     return withRaffle(raffleId, { allowClosed: true }, async (tx, raffle) => {
         if (raffle.status !== estado) await updateRaffle(tx, raffleId, { status: estado });
-        return rifaDe(raffleId, tx);
+        return sorteoDe(raffleId, tx);
     });
 }
 
-/** Borra la rifa con sus premios y las fotos de sus premios en disco. 409 si la rifa ya tiene ganadores. */
-export async function eliminarRifa(raffleId: string): Promise<void> {
+/** Borra el sorteo con sus premios y las fotos de sus premios en disco. 409 si el sorteo ya tiene ganadores. */
+export async function eliminarSorteo(raffleId: string): Promise<void> {
     const paths = await withRaffle(raffleId, {}, async (tx) => {
         if (await raffleHasWinners(tx, raffleId)) {
             throw conflict({
-                title: 'La rifa ya tiene ganadores',
-                message: 'No se puede eliminar una rifa con ganadores.'
+                title: 'El sorteo ya tiene ganadores',
+                message: 'No se puede eliminar un sorteo con ganadores.'
             });
         }
         const prizes = await listPrizes(raffleId, tx);
@@ -215,7 +215,7 @@ export async function crearPremio(raffleId: string, body: { nombre: string; cant
     });
 }
 
-/** Corre `fn` con el premio y su rifa bloqueada (404 si no existen; 409 si está cerrada). */
+/** Corre `fn` con el premio y su sorteo bloqueado (404 si no existen; 409 si está cerrado). */
 async function withPrize<T>(
     prizeId: string,
     fn: (tx: Tx, prize: RafflePrizeRow, raffle: RaffleRow) => Promise<T>
@@ -257,7 +257,7 @@ export async function editarPremio(prizeId: string, body: { nombre?: string; can
     });
 }
 
-/** Quita el premio de la rifa (sus lugares caen en cascada) y recompacta el orden de los demás (1..n). */
+/** Quita el premio del sorteo (sus lugares caen en cascada) y recompacta el orden de los demás (1..n). */
 async function removePrize(tx: Tx, prize: RafflePrizeRow): Promise<void> {
     await deletePrizeRow(tx, prize.id);
     const rest = await listPrizes(prize.raffleId, tx);
@@ -280,7 +280,7 @@ export async function eliminarPremio(prizeId: string): Promise<void> {
     if (photoPath !== null) await removeQuietly([photoPath], { prizeId });
 }
 
-/** Reordena con el set **exacto** de ids de la rifa (400 si falta, sobra o se repite alguno). */
+/** Reordena con el set **exacto** de ids del sorteo (400 si falta, sobra o se repite alguno). */
 export async function reordenarPremios(raffleId: string, premioIds: string[]): Promise<Premio[]> {
     return withRaffle(raffleId, {}, async (tx) => {
         const current = await listPrizes(raffleId, tx);
@@ -312,7 +312,7 @@ export async function guardarFotoPremio(prizeId: string, file: Buffer): Promise<
     if (first === null) throw prizeNotFound();
     const raffle = await findRaffle(first.raffleId);
     if (raffle === null) throw raffleNotFound();
-    if (raffle.status === 'cerrada') throw raffleClosed();
+    if (raffle.status === 'cerrado') throw raffleClosed();
 
     const { data } = await reencodeJpeg(file, { maxSide: PRIZE_PHOTO_SIDE, quality: 85 });
     const photoPath = prizePhotoPath(first.raffleId, prizeId);
@@ -339,7 +339,7 @@ export async function quitarFotoPremio(prizeId: string): Promise<Premio> {
     return premioDe(prizeId);
 }
 
-/** La ruta de la foto del premio (lectura: sirve también con la rifa cerrada). 404 si no tiene. */
+/** La ruta de la foto del premio (lectura: sirve también con el sorteo cerrado). 404 si no tiene. */
 export async function rutaFotoPremio(prizeId: string): Promise<string> {
     const prize = await findPrize(prizeId);
     if (prize === null) throw prizeNotFound();
@@ -358,9 +358,9 @@ const blockDrawn = () =>
 
 /**
  * Reparte todos los lugares que no están en un bloque sorteado en bloques pendientes nuevos de `tamano` lugares
- * (los pendientes anteriores se borran), después de los sorteados. Responde con el detalle de la rifa.
+ * (los pendientes anteriores se borran), después de los sorteados. Responde con el detalle del sorteo.
  */
-export async function dividirBloques(raffleId: string, tamano: number): Promise<DetalleRifaData> {
+export async function dividirBloques(raffleId: string, tamano: number): Promise<DetalleSorteoData> {
     await withRaffle(raffleId, {}, async (tx) => {
         const blocks = await listBlocks(raffleId, tx);
         await deleteBlocks(
@@ -386,20 +386,20 @@ export async function dividirBloques(raffleId: string, tamano: number): Promise<
             );
         }
     });
-    return detalleRifa(raffleId);
+    return detalleSorteo(raffleId);
 }
 
 /** Un bloque vacío al final. */
-export async function crearBloque(raffleId: string): Promise<DetalleRifaData> {
+export async function crearBloque(raffleId: string): Promise<DetalleSorteoData> {
     await withRaffle(raffleId, {}, async (tx) => {
         const blocks = await listBlocks(raffleId, tx);
         await insertBlock(tx, raffleId, blocks.reduce((max, block) => Math.max(max, block.position), 0) + 1);
     });
-    return detalleRifa(raffleId);
+    return detalleSorteo(raffleId);
 }
 
 /** Borra un bloque pendiente: sus lugares vuelven a sin asignar y las posiciones se recompactan. */
-export async function eliminarBloque(bloqueId: string): Promise<DetalleRifaData> {
+export async function eliminarBloque(bloqueId: string): Promise<DetalleSorteoData> {
     const first = await findBlock(bloqueId);
     if (first === null) throw blockNotFound();
     await withRaffle(first.raffleId, {}, async (tx) => {
@@ -414,11 +414,11 @@ export async function eliminarBloque(bloqueId: string): Promise<DetalleRifaData>
             rest.map((row) => row.id)
         );
     });
-    return detalleRifa(first.raffleId);
+    return detalleSorteo(first.raffleId);
 }
 
 /** Reordena los bloques pendientes (set exacto); siempre quedan después de los sorteados, que no se mueven. */
-export async function reordenarBloques(raffleId: string, bloqueIds: string[]): Promise<DetalleRifaData> {
+export async function reordenarBloques(raffleId: string, bloqueIds: string[]): Promise<DetalleSorteoData> {
     await withRaffle(raffleId, {}, async (tx) => {
         const blocks = await listBlocks(raffleId, tx);
         const pending = new Set(blocks.filter((block) => block.status === 'pendiente').map((block) => block.id));
@@ -432,11 +432,11 @@ export async function reordenarBloques(raffleId: string, bloqueIds: string[]): P
         const drawn = blocks.filter((block) => block.status === 'sorteado').map((block) => block.id);
         await applyBlockOrder(tx, raffleId, [...drawn, ...bloqueIds]);
     });
-    return detalleRifa(raffleId);
+    return detalleSorteo(raffleId);
 }
 
-/** Mueve un lugar a un bloque pendiente de su rifa (o a sin asignar con `null`). */
-export async function moverLugar(lugarId: string, bloqueId: string | null): Promise<DetalleRifaData> {
+/** Mueve un lugar a un bloque pendiente de su sorteo (o a sin asignar con `null`). */
+export async function moverLugar(lugarId: string, bloqueId: string | null): Promise<DetalleSorteoData> {
     const first = await findSlot(lugarId);
     if (first === null) throw slotNotFound();
     await withRaffle(first.raffleId, {}, async (tx) => {
@@ -451,14 +451,14 @@ export async function moverLugar(lugarId: string, bloqueId: string | null): Prom
         }
         if (slot.blockId !== bloqueId) await setSlotsBlock(tx, [lugarId], bloqueId);
     });
-    return detalleRifa(first.raffleId);
+    return detalleSorteo(first.raffleId);
 }
 
 /**
  * Borra un lugar sin asignar: baja en 1 la cantidad del premio y, si era el último, borra el premio (con su foto)
  * y recompacta el orden del inventario.
  */
-export async function eliminarLugar(lugarId: string): Promise<DetalleRifaData> {
+export async function eliminarLugar(lugarId: string): Promise<DetalleSorteoData> {
     const first = await findSlot(lugarId);
     if (first === null) throw slotNotFound();
     const photoPath = await withRaffle(first.raffleId, {}, async (tx) => {
@@ -481,7 +481,7 @@ export async function eliminarLugar(lugarId: string): Promise<DetalleRifaData> {
         return null;
     });
     if (photoPath !== null) await removeQuietly([photoPath], { lugarId });
-    return detalleRifa(first.raffleId);
+    return detalleSorteo(first.raffleId);
 }
 
 /* ------------------------------- Sorteo ------------------------------- */
@@ -501,7 +501,7 @@ async function countElegibles(eventId: string): Promise<number> {
     return (await listElegibles(eventId)).length;
 }
 
-/** Los ganadores de la rifa por bloque, en el orden de salida. */
+/** Los ganadores del sorteo por bloque, en el orden de salida. */
 async function ganadoresPorBloque(raffleId: string): Promise<Map<string, Ganador[]>> {
     const winners = await listWinners(raffleId);
     const people = await getParticipantAuthorsWithTicket(winners.map((winner) => winner.eventParticipantId));
@@ -519,7 +519,7 @@ async function ganadoresPorBloque(raffleId: string): Promise<Map<string, Ganador
 
 /**
  * Sortea un bloque completo en una sola transacción: elige N elegibles al azar (N = lugares del bloque), reparte al
- * azar los premios del bloque entre ellos y deja el bloque sorteado. Bloqueos: el evento, la rifa y el bloque.
+ * azar los premios del bloque entre ellos y deja el bloque sorteado. Bloqueos: el evento, el sorteo y el bloque.
  */
 export async function sortearBloque(bloqueId: string): Promise<SortearData> {
     const first = await findBlock(bloqueId);
@@ -533,7 +533,7 @@ export async function sortearBloque(bloqueId: string): Promise<SortearData> {
         if (raffle === null) throw blockNotFound();
         const block = await lockBlock(tx, bloqueId);
         if (block === null) throw blockNotFound();
-        if (raffle.status !== 'abierta') throw raffleNotOpen();
+        if (raffle.status !== 'abierto') throw raffleNotOpen();
         if (block.status === 'sorteado') throw blockDrawn();
 
         const slots = (await listSlots(raffle.id, tx)).filter((slot) => slot.blockId === bloqueId);
@@ -591,8 +591,8 @@ export async function sortearBloque(bloqueId: string): Promise<SortearData> {
     });
 }
 
-/** Lo que necesita la pantalla de sorteo de una rifa (funciona en cualquier estado). */
-export async function datosDeSorteo(raffleId: string): Promise<SorteoData> {
+/** Lo que necesita la tómbola de un sorteo (funciona en cualquier estado). */
+export async function datosDeTombola(raffleId: string): Promise<TombolaData> {
     const raffle = await findRaffle(raffleId);
     if (raffle === null) throw raffleNotFound();
     const [evento, prizes, slots, blocks, byBlock, elegibles] = await Promise.all([
@@ -624,7 +624,7 @@ export async function datosDeSorteo(raffleId: string): Promise<SorteoData> {
         };
     });
     return {
-        rifa: { id: raffle.id, nombre: raffle.name, fecha: raffle.raffleDate, estado: raffle.status },
+        sorteo: { id: raffle.id, nombre: raffle.name, fecha: raffle.raffleDate, estado: raffle.status },
         evento: { id: evento.id, nombre: evento.name },
         elegibles,
         premiosPorSortear: bloques
@@ -637,7 +637,7 @@ export async function datosDeSorteo(raffleId: string): Promise<SorteoData> {
 
 /**
  * Repite el sorteo de un bloque: borra sus ganadores (sin registro) y lo deja pendiente. Mismos bloqueos y en el mismo
- * orden que el sorteo (evento, rifa, bloque), así un `anular` y un `sortear` del mismo bloque se serializan.
+ * orden que el sorteo (evento, sorteo, bloque), así un `anular` y un `sortear` del mismo bloque se serializan.
  */
 export async function anularSorteo(bloqueId: string): Promise<AnularData> {
     const first = await findBlock(bloqueId);
@@ -651,7 +651,7 @@ export async function anularSorteo(bloqueId: string): Promise<AnularData> {
         if (raffle === null) throw blockNotFound();
         const block = await lockBlock(tx, bloqueId);
         if (block === null) throw blockNotFound();
-        if (raffle.status !== 'abierta') throw raffleNotOpen();
+        if (raffle.status !== 'abierto') throw raffleNotOpen();
         if (block.status !== 'sorteado') throw conflict({ title: NOT_DRAWN_TITLE, message: NOT_DRAWN_MESSAGE });
 
         await clearBlockDraw(tx, bloqueId);
@@ -665,8 +665,8 @@ export async function anularSorteo(bloqueId: string): Promise<AnularData> {
 
 /* ------------------------------- Resultados ------------------------------- */
 
-/** Los resultados de la rifa: los bloques sorteados con sus ganadores (con identidad) y lo que queda sin sortear. */
-export async function resultadosDeRifa(raffleId: string): Promise<ResultadosData> {
+/** Los resultados del sorteo: los bloques sorteados con sus ganadores (con identidad) y lo que queda sin sortear. */
+export async function resultadosDeSorteo(raffleId: string): Promise<ResultadosData> {
     const raffle = await findRaffle(raffleId);
     if (raffle === null) throw raffleNotFound();
     const [evento, prizes, slots, blocks, winners] = await Promise.all([
@@ -704,7 +704,7 @@ export async function resultadosDeRifa(raffleId: string): Promise<ResultadosData
     });
     const sinSortearTotal = sinSortear.reduce((sum, item) => sum + item.cantidad, 0);
     return {
-        rifa: { id: raffle.id, nombre: raffle.name, fecha: raffle.raffleDate, estado: raffle.status },
+        sorteo: { id: raffle.id, nombre: raffle.name, fecha: raffle.raffleDate, estado: raffle.status },
         evento: { id: evento.id, nombre: evento.name },
         totales: {
             premios: slots.length,
@@ -728,12 +728,12 @@ export function safeFilename(name: string): string {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 60);
-    return base === '' ? 'rifa' : base;
+    return base === '' ? 'sorteo' : base;
 }
 
 /** El CSV de resultados (con BOM) y el nombre del archivo. */
 export async function resultadosCsv(raffleId: string): Promise<{ filename: string; csv: string }> {
-    const data = await resultadosDeRifa(raffleId);
+    const data = await resultadosDeSorteo(raffleId);
     const rows = data.bloques.flatMap((block) =>
         block.ganadores.map((winner) => [
             String(block.numero),
@@ -745,10 +745,10 @@ export async function resultadosCsv(raffleId: string): Promise<{ filename: strin
             block.sorteadoEn
         ])
     );
-    return { filename: `${safeFilename(data.rifa.nombre)}-resultados.csv`, csv: buildCsv(CSV_HEADER, rows) };
+    return { filename: `${safeFilename(data.sorteo.nombre)}-resultados.csv`, csv: buildCsv(CSV_HEADER, rows) };
 }
 
-/** Los ganadores de todas las rifas del evento (los usa Participantes para el filtro y la marca "Ganó"). */
+/** Los ganadores de todos los sorteos del evento (los usa Participantes para el filtro y la marca "Ganó"). */
 export async function ganadoresDeEvento(eventoId: string): Promise<GanadoresEventoData> {
     await requireEvent(eventoId);
     const rows = await listEventWinners(eventoId);
@@ -762,7 +762,7 @@ export async function ganadoresDeEvento(eventoId: string): Promise<GanadoresEven
                 boleto: person.boleto,
                 nombre: person.nombre,
                 premio: { id: row.prizeId, nombre: row.prizeName },
-                rifa: { id: row.raffleId, nombre: row.raffleName },
+                sorteo: { id: row.raffleId, nombre: row.raffleName },
                 bloque: { id: row.blockId, numero: row.blockNumber },
                 sorteadoEn: row.drawnAt.toISOString()
             }

@@ -1,6 +1,6 @@
 # album-backend
 
-API REST de la plataforma de eventos internos (álbum de fotos en tiempo real y rifas). TypeScript + Express 5, PostgreSQL con Drizzle ORM, validación con zod y logs con pino.
+API REST de la plataforma de eventos internos (álbum de fotos en tiempo real y sorteos). TypeScript + Express 5, PostgreSQL con Drizzle ORM, validación con zod y logs con pino.
 
 La documentación del proyecto vive en [`docs/`](docs/): contexto en [`docs/project-context.md`](docs/project-context.md) y contratos de la API en [`docs/api/contratos.md`](docs/api/contratos.md).
 
