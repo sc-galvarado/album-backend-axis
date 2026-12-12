@@ -10,6 +10,7 @@ export {
     getEventSlug,
     getParticipantAuthors,
     getParticipantAuthorsWithTicket,
+    getParticipantIdentities,
     listPresentNotExcluded,
     resolveEventEntry,
     resolveEventEntryById,

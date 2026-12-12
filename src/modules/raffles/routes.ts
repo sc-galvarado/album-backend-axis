@@ -16,6 +16,7 @@ import {
     cambiarEstado,
     crearBloque,
     crearPremio,
+    anularSorteo,
     crearRifa,
     datosDeSorteo,
     detalleRifa,
@@ -26,6 +27,7 @@ import {
     eliminarLugar,
     eliminarPremio,
     eliminarRifa,
+    ganadoresDeEvento,
     guardarFotoPremio,
     listarRifas,
     moverLugar,
@@ -33,6 +35,8 @@ import {
     quitarFotoPremio,
     reordenarBloques,
     reordenarPremios,
+    resultadosCsv,
+    resultadosDeRifa,
     rutaFotoPremio,
     sortearBloque
 } from './service.js';
@@ -46,6 +50,7 @@ import {
     editarPremioBodySchema,
     editarRifaBodySchema,
     estadoRifaBodySchema,
+    eventoGanadoresParamsSchema,
     eventoRifasParamsSchema,
     lugarParamsSchema,
     moverLugarBodySchema,
@@ -57,6 +62,9 @@ import {
     type PremioData,
     type PremiosData,
     type RifaData,
+    type AnularData,
+    type GanadoresEventoData,
+    type ResultadosData,
     type RifasData,
     type SortearData,
     type SorteoData
@@ -122,7 +130,7 @@ async function sendPrizeImage(premioId: string, res: Response, next: NextFunctio
 export function createRafflesRouter(): Router {
     const router = Router();
     // Solo sobre las rutas del módulo: un `use` sin ruta tomaría todo `/api` (el 404 y los routers siguientes).
-    router.use(['/eventos/:eventoId/rifas', '/rifas', '/premios', '/bloques', '/lugares'], requireAdmin);
+    router.use(['/eventos/:eventoId/rifas', '/eventos/:eventoId/ganadores', '/rifas', '/premios', '/bloques', '/lugares'], requireAdmin);
 
     router.get('/eventos/:eventoId/rifas', validate({ params: eventoRifasParamsSchema }), async (req, res) => {
         const rifas = await listarRifas(req.params.eventoId);
@@ -281,6 +289,34 @@ export function createRafflesRouter(): Router {
 
     router.get('/rifas/:rifaId/sorteo', validate({ params: rifaParamsSchema }), async (req, res) => {
         ok<SorteoData>(res, 200, 'Sorteo', 'Datos de la pantalla de sorteo.', await datosDeSorteo(req.params.rifaId));
+    });
+
+    /* ------------------------------- Resultados y repetir sorteo (fase 4) ------------------------------- */
+
+    router.post('/bloques/:bloqueId/anular', validate({ params: bloqueParamsSchema }), async (req, res) => {
+        const data = await anularSorteo(req.params.bloqueId);
+        ok<AnularData>(res, 200, 'Sorteo anulado', `Anulamos el sorteo del bloque ${data.bloque.numero}.`, data);
+    });
+
+    router.get('/rifas/:rifaId/resultados', validate({ params: rifaParamsSchema }), async (req, res) => {
+        ok<ResultadosData>(res, 200, 'Resultados', 'Resultados de la rifa.', await resultadosDeRifa(req.params.rifaId));
+    });
+
+    router.get('/rifas/:rifaId/resultados.csv', validate({ params: rifaParamsSchema }), async (req, res) => {
+        const { filename, csv } = await resultadosCsv(req.params.rifaId);
+        res.status(200)
+            .set({
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': `attachment; filename="${filename}"`,
+                'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff'
+            })
+            .send(csv);
+    });
+
+    router.get('/eventos/:eventoId/ganadores', validate({ params: eventoGanadoresParamsSchema }), async (req, res) => {
+        const data = await ganadoresDeEvento(req.params.eventoId);
+        ok<GanadoresEventoData>(res, 200, 'Ganadores del evento', 'Ganadores de todas las rifas del evento.', data);
     });
 
     return router;

@@ -208,6 +208,7 @@ Sin contraseña para los participantes, sin app que descargar y sin pasos extra.
     - El **backend**, en **una sola transacción**, elige al azar (con `crypto.randomInt`, nunca en el frontend) **N participantes elegibles distintos** (N = lugares del bloque), le asigna a cada uno un lugar del bloque (queda como **ganador en ese evento**, así sale de los sorteos siguientes del evento) y marca el bloque como `sorteado`. El resultado completo se guarda **antes** de que empiece la animación.
     - Si hay menos participantes elegibles que lugares en el bloque, el sorteo no se ejecuta y avisa.
     - Un bloque se sortea una sola vez. Dos clicks seguidos o dos pantallas abiertas no pueden sortear el mismo bloque dos veces (bloqueo de fila o una condición de estado en el `UPDATE`).
+    - **Repetir el sorteo de un bloque (Admin):** anula el sorteo **completo** del bloque: borra sus ganadores (sin dejar registro) y el bloque vuelve a `pendiente`; quienes habían ganado vuelven a ser elegibles y pueden salir de nuevo. Pide confirmación, solo con la rifa `abierta`. Se hace desde la pantalla de sorteo o desde el panel de la rifa; después se sortea como cualquier bloque pendiente.
 16. **Pantalla de sorteo (para proyectar):** pantalla completa (1920×1080, se adapta a 1280×720) con la marca UNO:
     - A la izquierda, la lista de bloques con su estado. Al centro, el bloque actual con el resumen de premios, la **tómbola** y el botón **SORTEAR BLOQUE**. A la derecha, la lista de ganadores del bloque.
     - **Animación de tómbola:** el bombo gira unos 4 segundos y después salen **las N bolas una tras otra** (número del participante). Cada bola que sale agrega su ganador a la lista de la derecha. El bloque completo tarda unos 12 segundos.
@@ -225,7 +226,7 @@ Sin contraseña para los participantes, sin app que descargar y sin pasos extra.
 1. Alguien de 60 años, con un teléfono viejo y poca señal, se registra y sube fotos sin pedir ayuda.
 2. Si se cae internet 2 minutos no se pierde nada: las fotos se reintentan solas y el registro queda guardado en el teléfono.
 3. Una foto subida aparece en los teléfonos que tienen el álbum abierto en menos de 2 segundos, sin recargar.
-4. (Rifas) Una misma persona nunca gana dos veces en el mismo evento, solo ganan presentes, un bloque nunca se sortea dos veces y nunca se asignan más premios que los del inventario.
+4. (Rifas) Una misma persona nunca gana dos veces en el mismo evento, solo ganan presentes, un bloque nunca se sortea dos veces sin anular antes el sorteo anterior y nunca se asignan más premios que los del inventario.
 5. (Rifas) El Admin sortea un bloque de 10 premios con una sola tecla, y la animación completa dura menos de 15 segundos.
 
 ## Decisiones pendientes (a definir en cada feature)

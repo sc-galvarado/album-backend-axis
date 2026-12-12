@@ -4,6 +4,7 @@ import { ZipArchive } from 'archiver';
 import type { Response } from 'express';
 import { conflict } from '../../shared/http/errors.js';
 import { trackLongResponse } from '../../shared/http/long-responses.js';
+import { csvCell } from '../../shared/csv.js';
 import { logger } from '../../shared/logger.js';
 import { getParticipantAuthorsWithTicket, requireEvent } from '../core/index.js';
 import { listAllVisibleAscending } from './repository.js';
@@ -15,11 +16,7 @@ export type ZipPlan = { slug: string; entries: ZipEntry[]; csv: string };
 const CSV_HEADER = ['archivo', 'autor', 'boleto', 'descripcion', 'subida', 'nota'];
 const BOM = '\uFEFF';
 
-/** Una celda del CSV: sin fórmulas de Excel (`= + - @`) y entre comillas si lleva comas, comillas o saltos de línea. */
-export function csvCell(value: string): string {
-    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-}
+export { csvCell };
 
 /** `NNNN-<boleto con 3 dígitos>-<primeros 8 del id>.jpg`: ordena bien por posición. */
 export function zipEntryName(position: number, ticket: number, photoId: string): string {

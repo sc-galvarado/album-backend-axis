@@ -454,3 +454,21 @@ export async function listPresentNotExcludedRows(
         )
         .orderBy(asc(eventParticipants.ticketNumber));
 }
+
+/** Boleto, nombre e identidad de cada participante (una sola consulta por lote). */
+export async function listParticipantIdentities(
+    participantIds: string[]
+): Promise<Map<string, { name: string; ticketNumber: number; identidad: string }>> {
+    if (participantIds.length === 0) return new Map();
+    const rows = await db
+        .select({
+            id: eventParticipants.id,
+            name: contacts.name,
+            ticketNumber: eventParticipants.ticketNumber,
+            identidad: contacts.identidad
+        })
+        .from(eventParticipants)
+        .innerJoin(contacts, eq(contacts.id, eventParticipants.contactId))
+        .where(inArray(eventParticipants.id, participantIds));
+    return new Map(rows.map((row) => [row.id, { name: row.name, ticketNumber: row.ticketNumber, identidad: row.identidad }]));
+}

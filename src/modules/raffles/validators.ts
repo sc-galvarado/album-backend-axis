@@ -242,3 +242,67 @@ export const sorteoDataSchema = z.object({
     bloques: z.array(bloqueSorteoSchema)
 });
 export type SorteoData = z.infer<typeof sorteoDataSchema>;
+
+/* ------------------------------- Feature 4, fase 4: resultados y repetir sorteo ------------------------------- */
+
+export const NOT_DRAWN_TITLE = 'El bloque no está sorteado';
+export const NOT_DRAWN_MESSAGE = 'Solo se puede repetir el sorteo de un bloque sorteado.';
+
+/** Params de las rutas del evento (ganadores) y de los resultados. */
+export const eventoGanadoresParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
+
+/** `data` de POST /api/bloques/:bloqueId/anular */
+export const anularDataSchema = z.object({
+    bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
+    elegibles: z.number().int().min(0)
+});
+export type AnularData = z.infer<typeof anularDataSchema>;
+
+/** Un ganador en los resultados: suma la identidad (sirve para entregar el premio). */
+export const ganadorResultadoSchema = ganadorSchema.extend({ identidad: z.string() });
+export type GanadorResultado = z.infer<typeof ganadorResultadoSchema>;
+
+export const bloqueResultadoSchema = z.object({
+    id: z.uuid(),
+    numero: z.number().int().min(1),
+    sorteadoEn: z.iso.datetime(),
+    ganadores: z.array(ganadorResultadoSchema)
+});
+
+/** Lugares que todavía no se sortearon, agrupados por premio en el orden del inventario. */
+export const premioSinSortearSchema = z.object({
+    premioId: z.uuid(),
+    nombre: z.string(),
+    cantidad: z.number().int().min(1)
+});
+
+/** `data` de GET /api/rifas/:rifaId/resultados */
+export const resultadosDataSchema = z.object({
+    rifa: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_RIFA) }),
+    evento: z.object({ id: z.uuid(), nombre: z.string() }),
+    totales: z.object({
+        premios: z.number().int().min(0),
+        sorteados: z.number().int().min(0),
+        sinSortear: z.number().int().min(0),
+        ganadores: z.number().int().min(0)
+    }),
+    bloques: z.array(bloqueResultadoSchema),
+    sinSortear: z.array(premioSinSortearSchema)
+});
+export type ResultadosData = z.infer<typeof resultadosDataSchema>;
+
+/** `data` de GET /api/eventos/:eventoId/ganadores */
+export const ganadorEventoSchema = z.object({
+    eventParticipantId: z.uuid(),
+    boleto: z.number().int().min(1),
+    nombre: z.string(),
+    premio: z.object({ id: z.uuid(), nombre: z.string() }),
+    rifa: z.object({ id: z.uuid(), nombre: z.string() }),
+    bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
+    sorteadoEn: z.iso.datetime()
+});
+export const ganadoresEventoDataSchema = z.object({
+    ganadores: z.array(ganadorEventoSchema),
+    total: z.number().int().min(0)
+});
+export type GanadoresEventoData = z.infer<typeof ganadoresEventoDataSchema>;

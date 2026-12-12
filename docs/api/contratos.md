@@ -3414,3 +3414,154 @@ curl -b cookies.txt $A/rifas/<rifaId>/sorteo
 curl -b cookies.txt -X POST $A/bloques/<bloqueId>/sortear
 curl -b cookies.txt $A/rifas/<rifaId>
 ```
+
+
+## Feature 4, fase 4: resultados y repetir sorteo
+
+Pantallas del Admin: **resultados** de una rifa (con descarga CSV), **repetir el sorteo de un bloque** (pantalla de sorteo y panel de la rifa) y los **ganadores en Participantes** (filtro y marca "Ganó"). Módulo: `raffles`.
+
+### Reglas generales
+
+- **Todas las rutas son del Admin** (cookie; el `401` se omite). `400` de validación con `path` `bloqueId`, `rifaId` o `eventoId`.
+- **Repetir el sorteo (`anular`)** anula el bloque **completo**: borra sus ganadores **sin dejar registro**, el bloque vuelve a `pendiente` (`sorteadoEn` null) y sus lugares siguen en él. Quienes ganaron vuelven a ser elegibles y pueden salir de nuevo. Solo con la rifa `abierta`. Corre con los mismos bloqueos que el sorteo: un `anular` y un `sortear` del mismo bloque en paralelo se serializan y nunca hay más de un sorteo vigente. Después se sortea con `POST /api/bloques/:bloqueId/sortear` como cualquier bloque pendiente.
+- **Totales de resultados:** `premios` = lugares de la rifa; `sorteados` = lugares en bloques sorteados; `sinSortear` = `premios - sorteados`; `ganadores` = ganadores de la rifa (igual a `sorteados`).
+- **`sinSortear`:** los lugares que no están en un bloque sorteado (en bloques pendientes o sin asignar), agrupados por premio en el orden del inventario.
+- **Identidad:** `identidad` (documento del participante) solo viaja en los resultados del Admin y en el CSV.
+- Los resultados funcionan en cualquier estado de la rifa (también `cerrada`).
+
+### Esquemas
+
+Copiados textual de `src/modules/raffles/validators.ts` (sección "Feature 4, fase 4"). `ganadorSchema` es el de la fase 3.
+
+```ts
+/** `data` de POST /api/bloques/:bloqueId/anular */
+export const anularDataSchema = z.object({
+    bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
+    elegibles: z.number().int().min(0)
+});
+
+/** Un ganador en los resultados: suma la identidad (sirve para entregar el premio). */
+export const ganadorResultadoSchema = ganadorSchema.extend({ identidad: z.string() });
+
+export const bloqueResultadoSchema = z.object({
+    id: z.uuid(),
+    numero: z.number().int().min(1),
+    sorteadoEn: z.iso.datetime(),
+    ganadores: z.array(ganadorResultadoSchema)
+});
+
+/** Lugares que todavía no se sortearon, agrupados por premio en el orden del inventario. */
+export const premioSinSortearSchema = z.object({
+    premioId: z.uuid(),
+    nombre: z.string(),
+    cantidad: z.number().int().min(1)
+});
+
+/** `data` de GET /api/rifas/:rifaId/resultados */
+export const resultadosDataSchema = z.object({
+    rifa: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_RIFA) }),
+    evento: z.object({ id: z.uuid(), nombre: z.string() }),
+    totales: z.object({
+        premios: z.number().int().min(0),
+        sorteados: z.number().int().min(0),
+        sinSortear: z.number().int().min(0),
+        ganadores: z.number().int().min(0)
+    }),
+    bloques: z.array(bloqueResultadoSchema),
+    sinSortear: z.array(premioSinSortearSchema)
+});
+
+/** `data` de GET /api/eventos/:eventoId/ganadores */
+export const ganadorEventoSchema = z.object({
+    eventParticipantId: z.uuid(),
+    boleto: z.number().int().min(1),
+    nombre: z.string(),
+    premio: z.object({ id: z.uuid(), nombre: z.string() }),
+    rifa: z.object({ id: z.uuid(), nombre: z.string() }),
+    bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
+    sorteadoEn: z.iso.datetime()
+});
+export const ganadoresEventoDataSchema = z.object({
+    ganadores: z.array(ganadorEventoSchema),
+    total: z.number().int().min(0)
+});
+```
+
+### Endpoints
+
+#### `POST /api/bloques/:bloqueId/anular` (sin body)
+
+`200` `Sorteo anulado` / `Anulamos el sorteo del bloque <numero>.` con `data` = `anularDataSchema` (`elegibles` = los elegibles del evento ya con los anulados de vuelta).
+
+```json
+{ "statusCode": 200, "title": "Sorteo anulado", "message": "Anulamos el sorteo del bloque 1.", "success": true,
+  "data": { "bloque": { "id": "a1000000-0000-4000-8000-000000000001", "numero": 1 }, "elegibles": 86 } }
+```
+
+#### `GET /api/rifas/:rifaId/resultados`
+
+`200` `Resultados` / `Resultados de la rifa.` con `data` = `resultadosDataSchema`. `bloques` son **solo los sorteados**, en orden; `ganadores` por `orden`.
+
+```json
+{
+  "statusCode": 200, "title": "Resultados", "message": "Resultados de la rifa.", "success": true,
+  "data": {
+    "rifa": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Rifa de cierre", "fecha": "2026-12-20", "estado": "abierta" },
+    "evento": { "id": "2f0c9a7e-52b4-4f0e-8d36-7a1b2c3d4e5f", "nombre": "Fiesta de Fin de Año 2026" },
+    "totales": { "premios": 4, "sorteados": 1, "sinSortear": 3, "ganadores": 1 },
+    "bloques": [
+      {
+        "id": "a1000000-0000-4000-8000-000000000001", "numero": 1, "sorteadoEn": "2026-12-20T21:00:00.000Z",
+        "ganadores": [
+          { "orden": 1, "boleto": 7, "nombre": "Luis Gómez", "identidad": "0801-1990-12345",
+            "premio": { "id": "9d3e5c1a-7b44-4c1e-a0f2-5b6c7d8e9f01", "nombre": "Smart TV", "fotoUrl": null } }
+        ]
+      }
+    ],
+    "sinSortear": [{ "premioId": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "nombre": "Vale de compras", "cantidad": 3 }]
+  }
+}
+```
+
+#### `GET /api/rifas/:rifaId/resultados.csv`
+
+`200` **no es JSON**: `text/csv; charset=utf-8`, con BOM, `Content-Disposition: attachment; filename="<rifa>-resultados.csv"` (nombre de archivo en minúsculas, sin acentos ni símbolos). Columnas: `bloque,orden,boleto,nombre,identidad,premio,sorteado` (`sorteado` en ISO). Las celdas que empiezan con `= + - @` llevan un `'` delante (anti fórmulas). Sin ganadores: solo el encabezado. Los errores (`401`, `404`) sí son JSON. Descargar con un enlace/`window.location` (la cookie viaja sola).
+
+#### `GET /api/eventos/:eventoId/ganadores`
+
+`200` `Ganadores del evento` / `Ganadores de todas las rifas del evento.` con `data` = `ganadoresEventoDataSchema`, ordenados por `sorteadoEn` y después por `orden` del bloque. `eventParticipantId` es el `id` del participante en `GET /api/eventos/:eventoId/participantes`. Sin ganadores: `{ ganadores: [], total: 0 }`.
+
+```json
+{ "statusCode": 200, "title": "Ganadores del evento", "message": "Ganadores de todas las rifas del evento.", "success": true,
+  "data": { "ganadores": [ {
+      "eventParticipantId": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "boleto": 7, "nombre": "Luis Gómez",
+      "premio": { "id": "9d3e5c1a-7b44-4c1e-a0f2-5b6c7d8e9f01", "nombre": "Smart TV" },
+      "rifa": { "id": "b6a1f0de-3c1b-4f0e-9a52-0d2f6f6a8c11", "nombre": "Rifa de cierre" },
+      "bloque": { "id": "a1000000-0000-4000-8000-000000000001", "numero": 1 },
+      "sorteadoEn": "2026-12-20T21:00:00.000Z" } ], "total": 1 } }
+```
+
+### Errores
+
+| Status | `title` | `message` | Cuándo | `data` |
+|---|---|---|---|---|
+| 400 | `Datos inválidos` | `Revisa los campos marcados.` | Id que no es uuid. | `[{ path, message }]` |
+| 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `anular` con `bloqueId` inexistente. | `null` |
+| 404 | `Rifa no encontrada` | `Puede que la hayan eliminado. Actualizá la lista.` | `resultados` / `resultados.csv` con `rifaId` inexistente. | `null` |
+| 404 | `Evento no encontrado` | (el de Core) | `ganadores` con `eventoId` inexistente. | `null` |
+| 409 | `La rifa no está abierta` | `Abrila para sortear.` | `anular` con la rifa en `borrador` o `cerrada`. | `null` |
+| 409 | `El bloque no está sorteado` | `Solo se puede repetir el sorteo de un bloque sorteado.` | `anular` un bloque pendiente (también el segundo de dos `anular` en paralelo). | `null` |
+
+### Datos de prueba y modo mocks
+
+- Una rifa abierta con bloques sorteados (fase 3). En mocks: los ejemplos de arriba; el CSV como texto con BOM.
+
+### Probar a mano
+
+```bash
+A=http://localhost:3000/api
+curl -b cookies.txt -X POST $A/bloques/<bloqueId>/anular
+curl -b cookies.txt $A/rifas/<rifaId>/resultados
+curl -b cookies.txt -OJ $A/rifas/<rifaId>/resultados.csv
+curl -b cookies.txt $A/eventos/<eventoId>/ganadores
+```

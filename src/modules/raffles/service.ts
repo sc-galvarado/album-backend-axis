@@ -4,7 +4,12 @@ import { conflict, notFound } from '../../shared/http/errors.js';
 import { logger } from '../../shared/logger.js';
 import { reencodeJpeg } from '../../shared/images/process.js';
 import { removeFiles, writeFileAtomic } from '../../shared/images/storage.js';
-import { getParticipantAuthorsWithTicket, listPresentNotExcluded, requireEvent } from '../core/index.js';
+import {
+    getParticipantAuthorsWithTicket,
+    getParticipantIdentities,
+    listPresentNotExcluded,
+    requireEvent
+} from '../core/index.js';
 import { pickDistinct, shuffle } from './random.js';
 import {
     applyBlockOrder,
@@ -24,7 +29,9 @@ import {
     insertPrize,
     insertRaffle,
     insertSlots,
+    clearBlockDraw,
     insertWinners,
+    listEventWinners,
     listBlocks,
     listPrizes,
     listRaffles,
@@ -44,9 +51,12 @@ import {
     type Tx
 } from './repository.js';
 import type { RafflePrizeRow, RaffleRow } from './schema.js';
+import { buildCsv } from '../../shared/csv.js';
 import { fotoUrlDe, toBloques, toGanador, toLugar, toPremio, toRifa } from './serializer.js';
 import {
     BLOCK_ORDER_MESSAGE,
+    NOT_DRAWN_MESSAGE,
+    NOT_DRAWN_TITLE,
     DRAW_NOT_OPEN_MESSAGE,
     DRAW_NOT_OPEN_TITLE,
     PRIZE_ORDER_MESSAGE,
@@ -54,6 +64,9 @@ import {
     type CrearRifaBody,
     type DetalleRifaData,
     type SorteoData,
+    type AnularData,
+    type GanadoresEventoData,
+    type ResultadosData,
     type SortearData,
     type EditarRifaBody,
     type EstadoRifa,
@@ -620,4 +633,140 @@ export async function datosDeSorteo(raffleId: string): Promise<SorteoData> {
         ganadoresTotal: [...byBlock.values()].reduce((sum, list) => sum + list.length, 0),
         bloques
     };
+}
+
+/**
+ * Repite el sorteo de un bloque: borra sus ganadores (sin registro) y lo deja pendiente. Mismos bloqueos y en el mismo
+ * orden que el sorteo (evento, rifa, bloque), así un `anular` y un `sortear` del mismo bloque se serializan.
+ */
+export async function anularSorteo(bloqueId: string): Promise<AnularData> {
+    const first = await findBlock(bloqueId);
+    if (first === null) throw blockNotFound();
+    const raffleRef = await findRaffle(first.raffleId);
+    if (raffleRef === null) throw blockNotFound();
+
+    return db.transaction(async (tx) => {
+        await lockEventDraws(tx, raffleRef.eventId);
+        const raffle = await lockRaffle(tx, raffleRef.id);
+        if (raffle === null) throw blockNotFound();
+        const block = await lockBlock(tx, bloqueId);
+        if (block === null) throw blockNotFound();
+        if (raffle.status !== 'abierta') throw raffleNotOpen();
+        if (block.status !== 'sorteado') throw conflict({ title: NOT_DRAWN_TITLE, message: NOT_DRAWN_MESSAGE });
+
+        await clearBlockDraw(tx, bloqueId);
+        const blocks = await listBlocks(raffle.id, tx);
+        return {
+            bloque: { id: bloqueId, numero: blocks.findIndex((row) => row.id === bloqueId) + 1 },
+            elegibles: (await listElegibles(raffle.eventId, tx)).length
+        };
+    });
+}
+
+/* ------------------------------- Resultados ------------------------------- */
+
+/** Los resultados de la rifa: los bloques sorteados con sus ganadores (con identidad) y lo que queda sin sortear. */
+export async function resultadosDeRifa(raffleId: string): Promise<ResultadosData> {
+    const raffle = await findRaffle(raffleId);
+    if (raffle === null) throw raffleNotFound();
+    const [evento, prizes, slots, blocks, winners] = await Promise.all([
+        requireEvent(raffle.eventId),
+        listPrizes(raffleId),
+        listSlots(raffleId),
+        listBlocks(raffleId),
+        listWinners(raffleId)
+    ]);
+    const people = await getParticipantIdentities(winners.map((winner) => winner.eventParticipantId));
+    const drawnIds = new Set(blocks.filter((block) => block.status === 'sorteado').map((block) => block.id));
+
+    const bloques = blocks.flatMap((block, index) => {
+        if (block.status !== 'sorteado' || block.drawnAt === null) return [];
+        const ganadores = winners
+            .filter((winner) => winner.blockId === block.id)
+            .flatMap((winner) => {
+                const person = people.get(winner.eventParticipantId);
+                return person === undefined
+                    ? []
+                    : [{ ...toGanador(winner.drawOrder, person, winner.prize), identidad: person.identidad }];
+            });
+        return [{ id: block.id, numero: index + 1, sorteadoEn: block.drawnAt.toISOString(), ganadores }];
+    });
+
+    const pending = new Map<string, number>();
+    for (const slot of slots) {
+        if (slot.blockId === null || !drawnIds.has(slot.blockId)) {
+            pending.set(slot.prizeId, (pending.get(slot.prizeId) ?? 0) + 1);
+        }
+    }
+    const sinSortear = prizes.flatMap((prize) => {
+        const cantidad = pending.get(prize.id);
+        return cantidad === undefined ? [] : [{ premioId: prize.id, nombre: prize.name, cantidad }];
+    });
+    const sinSortearTotal = sinSortear.reduce((sum, item) => sum + item.cantidad, 0);
+    return {
+        rifa: { id: raffle.id, nombre: raffle.name, fecha: raffle.raffleDate, estado: raffle.status },
+        evento: { id: evento.id, nombre: evento.name },
+        totales: {
+            premios: slots.length,
+            sorteados: slots.length - sinSortearTotal,
+            sinSortear: sinSortearTotal,
+            ganadores: bloques.reduce((sum, block) => sum + block.ganadores.length, 0)
+        },
+        bloques,
+        sinSortear
+    };
+}
+
+const CSV_HEADER = ['bloque', 'orden', 'boleto', 'nombre', 'identidad', 'premio', 'sorteado'];
+
+/** Un nombre de archivo seguro: minúsculas, sin acentos ni símbolos. */
+export function safeFilename(name: string): string {
+    const base = name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60);
+    return base === '' ? 'rifa' : base;
+}
+
+/** El CSV de resultados (con BOM) y el nombre del archivo. */
+export async function resultadosCsv(raffleId: string): Promise<{ filename: string; csv: string }> {
+    const data = await resultadosDeRifa(raffleId);
+    const rows = data.bloques.flatMap((block) =>
+        block.ganadores.map((winner) => [
+            String(block.numero),
+            String(winner.orden),
+            String(winner.boleto),
+            winner.nombre,
+            winner.identidad,
+            winner.premio.nombre,
+            block.sorteadoEn
+        ])
+    );
+    return { filename: `${safeFilename(data.rifa.nombre)}-resultados.csv`, csv: buildCsv(CSV_HEADER, rows) };
+}
+
+/** Los ganadores de todas las rifas del evento (los usa Participantes para el filtro y la marca "Ganó"). */
+export async function ganadoresDeEvento(eventoId: string): Promise<GanadoresEventoData> {
+    await requireEvent(eventoId);
+    const rows = await listEventWinners(eventoId);
+    const people = await getParticipantAuthorsWithTicket(rows.map((row) => row.eventParticipantId));
+    const ganadores = rows.flatMap((row) => {
+        const person = people.get(row.eventParticipantId);
+        if (person === undefined) return [];
+        return [
+            {
+                eventParticipantId: row.eventParticipantId,
+                boleto: person.boleto,
+                nombre: person.nombre,
+                premio: { id: row.prizeId, nombre: row.prizeName },
+                rifa: { id: row.raffleId, nombre: row.raffleName },
+                bloque: { id: row.blockId, numero: row.blockNumber },
+                sorteadoEn: row.drawnAt.toISOString()
+            }
+        ];
+    });
+    return { ganadores, total: ganadores.length };
 }

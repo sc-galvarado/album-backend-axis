@@ -19,6 +19,7 @@ import {
     updateContactFields,
     countPresentNotExcludedRows,
     listPresentNotExcludedRows,
+    listParticipantIdentities,
     type Executor,
     type PresentParticipantRow,
     type ParticipantEventRow,
@@ -298,4 +299,14 @@ export async function getParticipantAuthorsWithTicket(
 ): Promise<Map<string, { nombre: string; boleto: number }>> {
     const names = await listParticipantNames([...new Set(participantIds)]);
     return new Map([...names].map(([id, row]) => [id, { nombre: row.name, boleto: row.ticketNumber }]));
+}
+
+/** Nombre, boleto e identidad de cada participante (para los resultados del Admin, que entrega el premio). */
+export async function getParticipantIdentities(
+    participantIds: string[]
+): Promise<Map<string, { nombre: string; boleto: number; identidad: string }>> {
+    const rows = await listParticipantIdentities([...new Set(participantIds)]);
+    return new Map(
+        [...rows].map(([id, row]) => [id, { nombre: row.name, boleto: row.ticketNumber, identidad: row.identidad }])
+    );
 }

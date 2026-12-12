@@ -49,7 +49,7 @@ Depende de la feature 2 (eventos y participantes), no de Fotos. Decisiones (2026
 | 1. Rifas e inventario | Crear rifas dentro de un evento (`/admin/rifas`, con selector de evento) con estado, y su inventario de premios en `/admin/rifas/$id/bloques` (nombre, foto, cantidad, orden con ▲▼). Elegibles del evento. Specs: `feature-4-fase-1-rifas*.md`. | 🔨 en `dev` 2026-12-11 |
 | 2. Bloques | `/admin/rifas/$id/bloques`: un lugar por unidad de premio, dividir automáticamente, mover lugares (tocando o arrastrando), crear, borrar y reordenar bloques, aviso si un bloque supera a los elegibles. Specs: `feature-4-fase-2-bloques*.md`. | 🔨 en `dev` 2026-12-11 |
 | 3. Sorteo | Sorteo transaccional de un bloque completo entre los elegibles del evento (`crypto.randomInt`, premios repartidos al azar, nadie gana dos veces en el evento, ningún bloque se sortea dos veces, bloqueo por evento) y pantalla `/sorteo/$rifaId` con la tómbola, la revelación de a uno con confeti y teclado. Specs: `feature-4-fase-3-sorteo*.md`. | 🔨 en `dev` 2026-12-11 |
-| 4. Resultados y ganadores | Ganadores por bloque con premio y hora, inventario sin sortear, y ganadores en Participantes (filtro y vista por evento). | 💡 |
+| 4. Resultados y ganadores | `/admin/rifas/$id/resultados`: ganadores por bloque con premio y hora, inventario sin sortear y CSV. Ganadores en Participantes (filtro y marca por evento). **Repetir el sorteo de un bloque** (anula el bloque completo, sin registro; los anulados vuelven a ser elegibles), desde la pantalla de sorteo y el panel. Specs: `feature-4-fase-4-resultados*.md`. | 🔨 en `dev` 2026-12-11 |
 
 ## Pendientes sueltos
 

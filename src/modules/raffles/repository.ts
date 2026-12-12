@@ -331,3 +331,43 @@ export async function raffleHasWinners(tx: Tx, raffleId: string): Promise<boolea
         .limit(1);
     return row !== undefined;
 }
+
+/** Borra los ganadores del bloque y lo deja pendiente (sin `drawn_at`). Los lugares siguen en el bloque. */
+export async function clearBlockDraw(tx: Tx, blockId: string): Promise<void> {
+    await tx.delete(raffleWinners).where(eq(raffleWinners.blockId, blockId));
+    await tx.update(raffleBlocks).set({ status: 'pendiente', drawnAt: null }).where(eq(raffleBlocks.id, blockId));
+}
+
+export type EventWinnerRow = {
+    eventParticipantId: string;
+    drawOrder: number;
+    drawnAt: Date;
+    prizeId: string;
+    prizeName: string;
+    raffleId: string;
+    raffleName: string;
+    blockId: string;
+    blockNumber: number;
+};
+
+/** Todos los ganadores del evento (de todas sus rifas) por fecha de sorteo y orden de salida. */
+export async function listEventWinners(eventId: string): Promise<EventWinnerRow[]> {
+    return db
+        .select({
+            eventParticipantId: raffleWinners.eventParticipantId,
+            drawOrder: raffleWinners.drawOrder,
+            drawnAt: raffleWinners.drawnAt,
+            prizeId: rafflePrizes.id,
+            prizeName: rafflePrizes.name,
+            raffleId: raffles.id,
+            raffleName: raffles.name,
+            blockId: raffleBlocks.id,
+            blockNumber: sql<number>`(select count(*) from raffle_blocks b where b.raffle_id = ${raffleBlocks.raffleId} and b.position <= ${raffleBlocks.position})::int`
+        })
+        .from(raffleWinners)
+        .innerJoin(rafflePrizes, eq(rafflePrizes.id, raffleWinners.prizeId))
+        .innerJoin(raffles, eq(raffles.id, raffleWinners.raffleId))
+        .innerJoin(raffleBlocks, eq(raffleBlocks.id, raffleWinners.blockId))
+        .where(eq(raffleWinners.eventId, eventId))
+        .orderBy(asc(raffleWinners.drawnAt), asc(raffleWinners.drawOrder));
+}
