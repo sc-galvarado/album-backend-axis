@@ -426,3 +426,31 @@ export async function countPresentNotExcludedRows(eventId: string): Promise<numb
         );
     return row?.total ?? 0;
 }
+
+/** `db` o una transacción: para leer dentro de la transacción de otro módulo. */
+export type Executor = typeof db | Tx;
+
+export type PresentParticipantRow = { eventParticipantId: string; boleto: number; nombre: string };
+
+/** Los participantes del evento presentes y no excluidos, por boleto (la base de los elegibles de una rifa). */
+export async function listPresentNotExcludedRows(
+    eventId: string,
+    executor: Executor = db
+): Promise<PresentParticipantRow[]> {
+    return executor
+        .select({
+            eventParticipantId: eventParticipants.id,
+            boleto: eventParticipants.ticketNumber,
+            nombre: contacts.name
+        })
+        .from(eventParticipants)
+        .innerJoin(contacts, eq(contacts.id, eventParticipants.contactId))
+        .where(
+            and(
+                eq(eventParticipants.eventId, eventId),
+                eq(eventParticipants.attendance, 'presente'),
+                isNull(eventParticipants.excludedAt)
+            )
+        )
+        .orderBy(asc(eventParticipants.ticketNumber));
+}

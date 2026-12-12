@@ -17,6 +17,7 @@ import {
     crearBloque,
     crearPremio,
     crearRifa,
+    datosDeSorteo,
     detalleRifa,
     dividirBloques,
     editarPremio,
@@ -32,7 +33,8 @@ import {
     quitarFotoPremio,
     reordenarBloques,
     reordenarPremios,
-    rutaFotoPremio
+    rutaFotoPremio,
+    sortearBloque
 } from './service.js';
 import {
     MAX_PRIZE_PHOTO_BYTES,
@@ -55,7 +57,9 @@ import {
     type PremioData,
     type PremiosData,
     type RifaData,
-    type RifasData
+    type RifasData,
+    type SortearData,
+    type SorteoData
 } from './validators.js';
 
 /** Traduce los errores de multer a `ApiError`. */
@@ -266,6 +270,17 @@ export function createRafflesRouter(): Router {
     router.delete('/lugares/:lugarId', validate({ params: lugarParamsSchema }), async (req, res) => {
         const data = await eliminarLugar(req.params.lugarId);
         ok<DetalleRifaData>(res, 200, 'Lugar eliminado', 'Bajamos la cantidad del premio.', data);
+    });
+
+    /* ------------------------------- Sorteo (fase 3) ------------------------------- */
+
+    router.post('/bloques/:bloqueId/sortear', validate({ params: bloqueParamsSchema }), async (req, res) => {
+        const data = await sortearBloque(req.params.bloqueId);
+        ok<SortearData>(res, 200, 'Bloque sorteado', `Sorteamos el bloque ${data.bloque.numero}.`, data);
+    });
+
+    router.get('/rifas/:rifaId/sorteo', validate({ params: rifaParamsSchema }), async (req, res) => {
+        ok<SorteoData>(res, 200, 'Sorteo', 'Datos de la pantalla de sorteo.', await datosDeSorteo(req.params.rifaId));
     });
 
     return router;

@@ -4,11 +4,13 @@ import {
     rafflePrizes,
     raffleBlocks,
     raffleSlots,
+    raffleWinners,
     raffles,
     type RaffleBlockRow,
     type RafflePrizeRow,
     type RaffleRow,
-    type RaffleSlotRow
+    type RaffleSlotRow,
+    type RaffleWinnerRow
 } from './schema.js';
 import type { EstadoRifa } from './validators.js';
 
@@ -261,4 +263,71 @@ export async function applyBlockOrder(tx: Tx, raffleId: string, orderedIds: stri
             .set({ position: index + 1 })
             .where(and(eq(raffleBlocks.id, id), eq(raffleBlocks.raffleId, raffleId)));
     }
+}
+
+/** El bloque con el candado de fila (se toma después del de la rifa). */
+export async function lockBlock(tx: Tx, blockId: string): Promise<RaffleBlockRow | null> {
+    const [row] = await tx.select().from(raffleBlocks).where(eq(raffleBlocks.id, blockId)).limit(1).for('update');
+    return row ?? null;
+}
+
+/** Marca el bloque como sorteado. */
+export async function markBlockDrawn(tx: Tx, blockId: string, drawnAt: Date): Promise<void> {
+    await tx.update(raffleBlocks).set({ status: 'sorteado', drawnAt }).where(eq(raffleBlocks.id, blockId));
+}
+
+/* ------------------------------- Sorteo ------------------------------- */
+
+/** Candado por evento hasta el final de la transacción: dos rifas del mismo evento sortean entre la misma gente. */
+export async function lockEventDraws(tx: Tx, eventId: string): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${eventId}::text, 0))`);
+}
+
+/** Los participantes que ya ganaron un premio en el evento (de cualquier rifa). */
+export async function listWinnerParticipantIds(eventId: string, executor: Executor = db): Promise<Set<string>> {
+    const rows = await executor
+        .select({ id: raffleWinners.eventParticipantId })
+        .from(raffleWinners)
+        .where(eq(raffleWinners.eventId, eventId));
+    return new Set(rows.map((row) => row.id));
+}
+
+export async function insertWinners(
+    tx: Tx,
+    rows: Omit<RaffleWinnerRow, 'id'>[]
+): Promise<void> {
+    if (rows.length === 0) return;
+    await tx.insert(raffleWinners).values(rows);
+}
+
+export type WinnerWithPrize = {
+    blockId: string;
+    drawOrder: number;
+    eventParticipantId: string;
+    prize: RafflePrizeRow;
+};
+
+/** Los ganadores de la rifa con su premio, por bloque y orden de salida. */
+export async function listWinners(raffleId: string, executor: Executor = db): Promise<WinnerWithPrize[]> {
+    const rows = await executor
+        .select({
+            blockId: raffleWinners.blockId,
+            drawOrder: raffleWinners.drawOrder,
+            eventParticipantId: raffleWinners.eventParticipantId,
+            prize: rafflePrizes
+        })
+        .from(raffleWinners)
+        .innerJoin(rafflePrizes, eq(rafflePrizes.id, raffleWinners.prizeId))
+        .where(eq(raffleWinners.raffleId, raffleId))
+        .orderBy(asc(raffleWinners.blockId), asc(raffleWinners.drawOrder));
+    return rows;
+}
+
+export async function raffleHasWinners(tx: Tx, raffleId: string): Promise<boolean> {
+    const [row] = await tx
+        .select({ id: raffleWinners.id })
+        .from(raffleWinners)
+        .where(eq(raffleWinners.raffleId, raffleId))
+        .limit(1);
+    return row !== undefined;
 }

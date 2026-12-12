@@ -153,14 +153,27 @@ export const rifaDataSchema = z.object({ rifa: rifaSchema });
 export const lugarSchema = z.object({ id: z.uuid(), premioId: z.uuid() });
 export type Lugar = z.infer<typeof lugarSchema>;
 
-/** `siguiente` es `true` solo en el primer bloque pendiente. Los lugares van agrupados por el orden del inventario. */
+/** El premio de un ganador. */
+export const premioGanadorSchema = z.object({ id: z.uuid(), nombre: z.string(), fotoUrl: z.string().nullable() });
+
+/** Un ganador, en el orden de salida (`orden` 1..N). */
+export const ganadorSchema = z.object({
+    orden: z.number().int().min(1),
+    boleto: z.number().int().min(1),
+    nombre: z.string(),
+    premio: premioGanadorSchema
+});
+export type Ganador = z.infer<typeof ganadorSchema>;
+
+/** `siguiente` es `true` solo en el primer bloque pendiente. Los lugares van agrupados por el orden del inventario. `ganadores` es `[]` si el bloque está pendiente. */
 export const bloqueSchema = z.object({
     id: z.uuid(),
     numero: z.number().int().min(1),
     estado: z.enum(ESTADOS_BLOQUE),
     sorteadoEn: z.iso.datetime().nullable(),
     lugares: z.array(lugarSchema),
-    siguiente: z.boolean()
+    siguiente: z.boolean(),
+    ganadores: z.array(ganadorSchema)
 });
 export type Bloque = z.infer<typeof bloqueSchema>;
 
@@ -187,3 +200,45 @@ export type RifaData = z.infer<typeof rifaDataSchema>;
 export type DetalleRifaData = z.infer<typeof detalleRifaDataSchema>;
 export type PremioData = z.infer<typeof premioDataSchema>;
 export type PremiosData = z.infer<typeof premiosDataSchema>;
+
+/* ------------------------------- Feature 4, fase 3: sorteo ------------------------------- */
+
+export const DRAW_NOT_OPEN_TITLE = 'La rifa no está abierta';
+export const DRAW_NOT_OPEN_MESSAGE = 'Abrila para sortear.';
+
+/** `data` de POST /api/bloques/:bloqueId/sortear */
+export const sortearDataSchema = z.object({
+    bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1), sorteadoEn: z.iso.datetime() }),
+    ganadores: z.array(ganadorSchema),
+    elegibles: z.number().int().min(0)
+});
+export type SortearData = z.infer<typeof sortearDataSchema>;
+
+/** Los lugares de un bloque agrupados por premio, en el orden del inventario. */
+export const premioDeBloqueSchema = z.object({
+    premioId: z.uuid(),
+    nombre: z.string(),
+    fotoUrl: z.string().nullable(),
+    cantidad: z.number().int().min(1)
+});
+
+export const bloqueSorteoSchema = z.object({
+    id: z.uuid(),
+    numero: z.number().int().min(1),
+    estado: z.enum(ESTADOS_BLOQUE),
+    sorteadoEn: z.iso.datetime().nullable(),
+    siguiente: z.boolean(),
+    premios: z.array(premioDeBloqueSchema),
+    ganadores: z.array(ganadorSchema)
+});
+
+/** `data` de GET /api/rifas/:rifaId/sorteo */
+export const sorteoDataSchema = z.object({
+    rifa: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_RIFA) }),
+    evento: z.object({ id: z.uuid(), nombre: z.string() }),
+    elegibles: z.number().int().min(0),
+    premiosPorSortear: z.number().int().min(0),
+    ganadoresTotal: z.number().int().min(0),
+    bloques: z.array(bloqueSorteoSchema)
+});
+export type SorteoData = z.infer<typeof sorteoDataSchema>;

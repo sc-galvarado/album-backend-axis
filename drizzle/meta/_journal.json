@@ -78,6 +78,13 @@
       "when": 1797027395601,
       "tag": "0010_bloques",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797029411286,
+      "tag": "0011_sorteo",
+      "breakpoints": true
     }
   ]
 }

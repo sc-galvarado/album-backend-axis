@@ -18,6 +18,9 @@ import {
     summarizeParticipants,
     updateContactFields,
     countPresentNotExcludedRows,
+    listPresentNotExcludedRows,
+    type Executor,
+    type PresentParticipantRow,
     type ParticipantEventRow,
     type ParticipantWithContact
 } from './event-participant-repository.js';
@@ -262,6 +265,14 @@ export async function getEventSlug(eventId: string): Promise<string | null> {
 /** Presentes no excluidos del evento: la base de los elegibles de una rifa (Rifas les resta los ganadores). */
 export async function countPresentNotExcluded(eventId: string): Promise<number> {
     return countPresentNotExcludedRows(eventId);
+}
+
+/**
+ * Presentes no excluidos del evento: `{ eventParticipantId, boleto, nombre }`. Acepta la transacción de Rifas para leer
+ * dentro de ella (Rifas les resta los ganadores: ese es el único cálculo de elegibles).
+ */
+export async function listPresentNotExcluded(eventId: string, executor?: Executor): Promise<PresentParticipantRow[]> {
+    return listPresentNotExcludedRows(eventId, executor);
 }
 
 /** Entrar a un evento: el evento con el boleto de la persona. */

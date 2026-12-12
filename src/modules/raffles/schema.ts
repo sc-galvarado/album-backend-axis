@@ -1,6 +1,6 @@
 import { check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { events } from '../core/index.js';
+import { eventParticipants, events } from '../core/index.js';
 
 /** Estados de una rifa: `borrador` (se arma), `abierta` (se puede sortear) y `cerrada` (solo resultados). */
 export const raffleStatus = pgEnum('raffle_status', ['borrador', 'abierta', 'cerrada']);
@@ -101,3 +101,43 @@ export const raffleSlots = pgTable(
 );
 
 export type RaffleSlotRow = typeof raffleSlots.$inferSelect;
+
+/**
+ * Ganadores del sorteo: uno por lugar sorteado (`slot_id` único). `(event_id, event_participant_id)` es único: un
+ * participante gana a lo sumo un premio por evento. `on delete restrict` en el participante: Core no deja quitar
+ * de la lista a un ganador (traduce la FK al `409`). `draw_order` es el orden de salida de la bola (1..N).
+ */
+export const raffleWinners = pgTable(
+    'raffle_winners',
+    {
+        id: uuid('id').primaryKey().defaultRandom(),
+        raffleId: uuid('raffle_id')
+            .notNull()
+            .references(() => raffles.id, { onDelete: 'cascade' }),
+        blockId: uuid('block_id')
+            .notNull()
+            .references(() => raffleBlocks.id, { onDelete: 'cascade' }),
+        slotId: uuid('slot_id')
+            .notNull()
+            .references(() => raffleSlots.id, { onDelete: 'cascade' }),
+        prizeId: uuid('prize_id')
+            .notNull()
+            .references(() => rafflePrizes.id, { onDelete: 'cascade' }),
+        eventId: uuid('event_id')
+            .notNull()
+            .references(() => events.id, { onDelete: 'restrict' }),
+        eventParticipantId: uuid('event_participant_id')
+            .notNull()
+            .references(() => eventParticipants.id, { onDelete: 'restrict' }),
+        drawOrder: integer('draw_order').notNull(),
+        drawnAt: timestamp('drawn_at', { withTimezone: true }).notNull().defaultNow()
+    },
+    (table) => [
+        unique('raffle_winners_slot_unique').on(table.slotId),
+        unique('raffle_winners_event_participant_unique').on(table.eventId, table.eventParticipantId),
+        index('raffle_winners_raffle_idx').on(table.raffleId),
+        index('raffle_winners_block_idx').on(table.blockId)
+    ]
+);
+
+export type RaffleWinnerRow = typeof raffleWinners.$inferSelect;
