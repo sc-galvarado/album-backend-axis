@@ -3582,3 +3582,110 @@ curl -b cookies.txt $A/sorteos/<sorteoId>/resultados
 curl -b cookies.txt -OJ $A/sorteos/<sorteoId>/resultados.csv
 curl -b cookies.txt $A/eventos/<eventoId>/ganadores
 ```
+
+---
+
+## Feature 5, fase 1: bloques 1 a 1
+
+Un bloque con el switch **1 a 1** se sortea **de a un premio por tirada**. Módulo: `raffles`. Todas las rutas son del Admin (cookie; el `401` se omite). Los bloques normales no cambian.
+
+### Reglas generales
+
+- **Switch:** `bloque.unoAUno` (por defecto `false`). Se cambia con `PUT /api/bloques/:bloqueId/uno-a-uno` mientras el bloque **no tiene ganadores**.
+- **Tirada 1 a 1** (`POST /api/bloques/:bloqueId/sortear` sobre un bloque 1 a 1): saca **un** ganador para el **siguiente lugar sin ganador** del bloque, en el orden del inventario (posición del premio y después el lugar; es el mismo orden en que `lugares` y `premios` del bloque se ven). El ganador sale por `crypto.randomInt` entre los elegibles de ese momento; alcanza con **uno**. `orden` del ganador = 1, 2, 3… (tirada). Cada tirada es su propia transacción, con los mismos bloqueos que el sorteo normal. Al sortear el último lugar el bloque pasa a `sorteado` (`sorteadoEn` con la fecha de esa tirada); mientras tanto sigue `pendiente`.
+- **Bloque a medias** (1 a 1 con ganadores y lugares sin ganador): queda bloqueado igual que uno sorteado: no se le mueven ni quitan lugares (`PUT /api/lugares/:lugarId/bloque` desde o hacia él), no se borra, no se reordena (los bloques con ganadores van primero y en su orden; los demás después), no entra en "dividir automáticamente" (se conserva con sus lugares) y no se cambia el switch. Esas operaciones dan `409`. No se puede eliminar un premio con lugares en un bloque con ganadores.
+- **Anular** (`POST /api/bloques/:bloqueId/anular`) también funciona con un bloque a medias: borra todos sus ganadores y lo deja `pendiente`. El `409` sale solo si el bloque no tiene ganadores.
+- **Detalle (`bloques[]`) y tómbola:** cada bloque suma `unoAUno`. En un bloque a medias, `estado` es `pendiente`, `sorteadoEn` es `null` y `ganadores` trae los que ya salieron.
+- **Tómbola:** cada bloque suma `siguientePremio`: para un bloque 1 a 1 **no terminado** es el próximo lugar a sortear; para cualquier otro es `null`. `numero` es el de la tirada (1..`total`) y `total` los lugares del bloque. `premiosPorSortear` descuenta los lugares ya sorteados de bloques a medias. `premios` del bloque sigue listando todos los lugares del bloque.
+- **Resultados:** un bloque a medias aparece en `bloques` con los ganadores que ya tiene, `completo: false` y `sorteadoEn: null`. Los demás tienen `completo: true`. `sinSortear` y `totales` cuentan solo los lugares sin ganador. El CSV incluye esos ganadores (columna `sorteado`: la fecha de la tirada de cada uno).
+
+### Esquemas
+
+Copiados textual de `src/modules/raffles/validators.ts` (sección "Feature 5, fase 1").
+
+```ts
+/** Body de PUT /api/bloques/:bloqueId/uno-a-uno */
+export const unoAUnoBodySchema = z.object({
+    unoAUno: z.boolean({ message: 'Indicá si el bloque se sortea 1 a 1.' })
+});
+
+/** Cambios en esquemas existentes (el resto queda igual): */
+// bloqueSchema (detalle)        + unoAUno: z.boolean()
+// bloqueTombolaSchema (tómbola) + unoAUno: z.boolean(), siguientePremio: siguientePremioSchema.nullable()
+// bloqueResultadoSchema         sorteadoEn: z.iso.datetime().nullable(), + completo: z.boolean(), + total: z.number().int().min(0) (lugares del bloque)
+// tombolaDataSchema (raíz)      + boletoMaximo: z.number().int().min(0) (boleto más alto asignado en el evento; 0 si no hay)
+
+export const siguientePremioSchema = z.object({
+    lugarId: z.uuid(),
+    premio: premioGanadorSchema, // { id, nombre, fotoUrl }
+    numero: z.number().int().min(1),
+    total: z.number().int().min(1)
+});
+
+/** `data` de POST /api/bloques/:bloqueId/sortear (los campos nuevos solo vienen en un bloque 1 a 1). */
+export const sortearDataSchema = z.object({
+    bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1), sorteadoEn: z.iso.datetime() }),
+    ganadores: z.array(ganadorSchema),
+    elegibles: z.number().int().min(0),
+    terminado: z.boolean().optional(),
+    restantes: z.number().int().min(0).optional()
+});
+```
+
+### Endpoints
+
+#### `PUT /api/bloques/:bloqueId/uno-a-uno` (Admin)
+
+Body `{ "unoAUno": true }`. Responde `200` con el **detalle completo del sorteo** (igual que las demás operaciones de bloques, `data` = `detalleSorteoDataSchema`), con `bloques[i].unoAUno` actualizado. Repetir el mismo valor no cambia nada.
+
+#### `POST /api/bloques/:bloqueId/sortear` con un bloque 1 a 1
+
+Sin body. `200`, `data`:
+
+```json
+{
+  "bloque": { "id": "…", "numero": 2, "sorteadoEn": "2026-12-13T20:15:00.000Z" },
+  "ganadores": [
+    { "orden": 1, "boleto": 41, "nombre": "Ana Pérez", "premio": { "id": "…", "nombre": "Vale", "fotoUrl": null } }
+  ],
+  "elegibles": 17,
+  "terminado": false,
+  "restantes": 2
+}
+```
+
+Diferencias con el sorteo normal: `ganadores` trae **un** elemento (el de esta tirada, con su `orden` global en el bloque); `elegibles` son los que quedan después de esta tirada; `bloque.sorteadoEn` es la fecha de esta tirada (el bloque solo queda `sorteado` cuando `terminado` es `true`); `terminado` y `restantes` (lugares que quedan por sortear) existen **solo** en bloques 1 a 1 (en los normales no vienen).
+
+### Errores
+
+| Status | title | Cuándo |
+|---|---|---|
+| 400 | Datos inválidos | `bloqueId` no es uuid o `unoAUno` no es booleano (`path`: `bloqueId`, `unoAUno`). |
+| 404 | Bloque no encontrado | El bloque no existe. |
+| 409 | El sorteo está cerrado | `PUT uno-a-uno` con el sorteo `cerrado` (como las demás operaciones de bloques). |
+| 409 | El bloque ya empezó a sortearse | `PUT uno-a-uno` con un bloque con ganadores (`message`: `El bloque ya empezó a sortearse.`). También: mover o quitar lugares, eliminar o dividir sobre un bloque a medias. |
+| 409 | El sorteo no está abierto | `sortear` / `anular` con el sorteo no `abierto`. |
+| 409 | El bloque ya se sorteó | `sortear` un bloque `sorteado`. |
+| 409 | El bloque está vacío | `sortear` un bloque sin lugares. |
+| 409 | No hay elegibles | Tirada 1 a 1 sin participantes elegibles (`message`: `No quedan participantes elegibles.`). |
+| 409 | El bloque no está sorteado | `anular` un bloque sin ganadores. |
+
+### Datos de prueba y modo mocks
+
+Un sorteo `abierto` con un bloque de 3 lugares y 3 o más participantes presentes. Con mocks: una tirada devuelve `terminado: false` y `restantes: 2`; la tercera, `terminado: true` y `restantes: 0`.
+
+### Probar a mano
+
+Con la cookie de sesión del Admin en `cookies.txt` (`curl -c cookies.txt -X POST localhost:3000/api/auth/login ...`):
+
+```bash
+# Prender el 1 a 1 (detalle completo en la respuesta)
+curl -b cookies.txt -X PUT localhost:3000/api/bloques/$BLOQUE/uno-a-uno -H 'Content-Type: application/json' -d '{"unoAUno":true}'
+# Una tirada (repetir hasta terminado: true)
+curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/sortear
+# Tómbola: bloques[].unoAUno y bloques[].siguientePremio
+curl -b cookies.txt localhost:3000/api/sorteos/$SORTEO/tombola
+# Bloque a medias: anular y resultados (completo: false)
+curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/anular
+curl -b cookies.txt localhost:3000/api/sorteos/$SORTEO/resultados
+```

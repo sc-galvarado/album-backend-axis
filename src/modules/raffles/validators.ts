@@ -173,7 +173,8 @@ export const bloqueSchema = z.object({
     sorteadoEn: z.iso.datetime().nullable(),
     lugares: z.array(lugarSchema),
     siguiente: z.boolean(),
-    ganadores: z.array(ganadorSchema)
+    ganadores: z.array(ganadorSchema),
+    unoAUno: z.boolean()
 });
 export type Bloque = z.infer<typeof bloqueSchema>;
 
@@ -210,7 +211,11 @@ export const DRAW_NOT_OPEN_MESSAGE = 'Abrilo para sortear.';
 export const sortearDataSchema = z.object({
     bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1), sorteadoEn: z.iso.datetime() }),
     ganadores: z.array(ganadorSchema),
-    elegibles: z.number().int().min(0)
+    elegibles: z.number().int().min(0),
+    /** Solo en un bloque 1 a 1: ¿con esta tirada se sorteó el último lugar? */
+    terminado: z.boolean().optional(),
+    /** Solo en un bloque 1 a 1: los lugares que quedan por sortear. */
+    restantes: z.number().int().min(0).optional()
 });
 export type SortearData = z.infer<typeof sortearDataSchema>;
 
@@ -222,6 +227,14 @@ export const premioDeBloqueSchema = z.object({
     cantidad: z.number().int().min(1)
 });
 
+/** El próximo lugar de un bloque 1 a 1 que no terminó (`numero` es el de la tirada, de 1 a `total`). */
+export const siguientePremioSchema = z.object({
+    lugarId: z.uuid(),
+    premio: premioGanadorSchema,
+    numero: z.number().int().min(1),
+    total: z.number().int().min(1)
+});
+
 export const bloqueTombolaSchema = z.object({
     id: z.uuid(),
     numero: z.number().int().min(1),
@@ -229,7 +242,9 @@ export const bloqueTombolaSchema = z.object({
     sorteadoEn: z.iso.datetime().nullable(),
     siguiente: z.boolean(),
     premios: z.array(premioDeBloqueSchema),
-    ganadores: z.array(ganadorSchema)
+    ganadores: z.array(ganadorSchema),
+    unoAUno: z.boolean(),
+    siguientePremio: siguientePremioSchema.nullable()
 });
 
 /** `data` de GET /api/sorteos/:sorteoId/tombola */
@@ -237,6 +252,8 @@ export const tombolaDataSchema = z.object({
     sorteo: z.object({ id: z.uuid(), nombre: z.string(), fecha: z.string(), estado: z.enum(ESTADOS_SORTEO) }),
     evento: z.object({ id: z.uuid(), nombre: z.string() }),
     elegibles: z.number().int().min(0),
+    /** El boleto más alto asignado en el evento (0 si no hay participantes): define cuántos rodillos de dígitos dibujar. */
+    boletoMaximo: z.number().int().min(0),
     premiosPorSortear: z.number().int().min(0),
     ganadoresTotal: z.number().int().min(0),
     bloques: z.array(bloqueTombolaSchema)
@@ -265,7 +282,12 @@ export type GanadorResultado = z.infer<typeof ganadorResultadoSchema>;
 export const bloqueResultadoSchema = z.object({
     id: z.uuid(),
     numero: z.number().int().min(1),
-    sorteadoEn: z.iso.datetime(),
+    /** `null` en un bloque 1 a 1 a medias. */
+    sorteadoEn: z.iso.datetime().nullable(),
+    /** `false` solo en un bloque 1 a 1 a medias. */
+    completo: z.boolean(),
+    /** Los lugares del bloque, sorteados o no. */
+    total: z.number().int().min(0),
     ganadores: z.array(ganadorResultadoSchema)
 });
 
@@ -306,3 +328,13 @@ export const ganadoresEventoDataSchema = z.object({
     total: z.number().int().min(0)
 });
 export type GanadoresEventoData = z.infer<typeof ganadoresEventoDataSchema>;
+
+/* ------------------------------- Feature 5, fase 1: bloques 1 a 1 ------------------------------- */
+
+export const BLOCK_STARTED_TITLE = 'El bloque ya empezó a sortearse';
+export const BLOCK_STARTED_MESSAGE = 'El bloque ya empezó a sortearse.';
+
+/** Body de PUT /api/bloques/:bloqueId/uno-a-uno */
+export const unoAUnoBodySchema = z.object({
+    unoAUno: z.boolean({ message: 'Indicá si el bloque se sortea 1 a 1.' })
+});

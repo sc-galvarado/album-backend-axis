@@ -14,6 +14,7 @@ import { absolutePath } from '../../shared/images/storage.js';
 import { requireAdmin } from '../core/index.js';
 import {
     cambiarEstado,
+    cambiarUnoAUno,
     crearBloque,
     crearPremio,
     anularSorteo,
@@ -58,6 +59,7 @@ import {
     ordenPremiosBodySchema,
     premioParamsSchema,
     sorteoParamsSchema,
+    unoAUnoBodySchema,
     type DetalleSorteoData,
     type PremioData,
     type PremiosData,
@@ -282,9 +284,25 @@ export function createRafflesRouter(): Router {
 
     /* ------------------------------- Sorteo (fase 3) ------------------------------- */
 
+    router.put(
+        '/bloques/:bloqueId/uno-a-uno',
+        validate({ params: bloqueParamsSchema, body: unoAUnoBodySchema }),
+        async (req, res) => {
+            const data = await cambiarUnoAUno(req.params.bloqueId, req.body.unoAUno);
+            ok<DetalleSorteoData>(res, 200, 'Bloque actualizado', 'Guardamos el cambio.', data);
+        }
+    );
+
     router.post('/bloques/:bloqueId/sortear', validate({ params: bloqueParamsSchema }), async (req, res) => {
         const data = await sortearBloque(req.params.bloqueId);
-        ok<SortearData>(res, 200, 'Bloque sorteado', `Sorteamos el bloque ${data.bloque.numero}.`, data);
+        const done = data.terminado !== false;
+        ok<SortearData>(
+            res,
+            200,
+            done ? 'Bloque sorteado' : 'Premio sorteado',
+            done ? `Sorteamos el bloque ${data.bloque.numero}.` : `Sorteamos un premio del bloque ${data.bloque.numero}.`,
+            data
+        );
     });
 
     router.get('/sorteos/:sorteoId/tombola', validate({ params: sorteoParamsSchema }), async (req, res) => {

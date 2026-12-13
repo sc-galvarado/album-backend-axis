@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import {
     rafflePrizes,
@@ -203,13 +203,21 @@ export async function deleteFreeSlots(tx: Tx, prizeId: string, amount: number): 
     );
 }
 
-/** ¿El premio tiene algún lugar en un bloque sorteado? */
+/** ¿El premio tiene algún lugar en un bloque sorteado o con ganadores (un bloque 1 a 1 a medias)? */
 export async function prizeHasDrawnSlots(tx: Tx, prizeId: string): Promise<boolean> {
     const [row] = await tx
         .select({ id: raffleSlots.id })
         .from(raffleSlots)
         .innerJoin(raffleBlocks, eq(raffleBlocks.id, raffleSlots.blockId))
-        .where(and(eq(raffleSlots.prizeId, prizeId), eq(raffleBlocks.status, 'sorteado')))
+        .where(
+            and(
+                eq(raffleSlots.prizeId, prizeId),
+                or(
+                    eq(raffleBlocks.status, 'sorteado'),
+                    sql`exists (select 1 from raffle_winners w where w.block_id = ${raffleBlocks.id})`
+                )
+            )
+        )
         .limit(1);
     return row !== undefined;
 }
@@ -271,6 +279,36 @@ export async function lockBlock(tx: Tx, blockId: string): Promise<RaffleBlockRow
     return row ?? null;
 }
 
+/** Prende o apaga el switch 1 a 1 del bloque. */
+export async function setBlockOneByOne(tx: Tx, blockId: string, oneByOne: boolean): Promise<void> {
+    await tx.update(raffleBlocks).set({ oneByOne }).where(eq(raffleBlocks.id, blockId));
+}
+
+/** Los bloques del sorteo que ya tienen algún ganador (sorteados o 1 a 1 a medias). */
+export async function blockIdsWithWinners(raffleId: string, executor: Executor = db): Promise<Set<string>> {
+    const rows = await executor
+        .selectDistinct({ id: raffleWinners.blockId })
+        .from(raffleWinners)
+        .where(eq(raffleWinners.raffleId, raffleId));
+    return new Set(rows.map((row) => row.id));
+}
+
+/** Los ganadores de un bloque con el lugar que ocupan. */
+export async function listBlockWinners(
+    tx: Tx,
+    blockId: string
+): Promise<{ slotId: string; eventParticipantId: string; drawOrder: number }[]> {
+    return tx
+        .select({
+            slotId: raffleWinners.slotId,
+            eventParticipantId: raffleWinners.eventParticipantId,
+            drawOrder: raffleWinners.drawOrder
+        })
+        .from(raffleWinners)
+        .where(eq(raffleWinners.blockId, blockId))
+        .orderBy(asc(raffleWinners.drawOrder));
+}
+
 /** Marca el bloque como sorteado. */
 export async function markBlockDrawn(tx: Tx, blockId: string, drawnAt: Date): Promise<void> {
     await tx.update(raffleBlocks).set({ status: 'sorteado', drawnAt }).where(eq(raffleBlocks.id, blockId));
@@ -302,6 +340,8 @@ export async function insertWinners(
 
 export type WinnerWithPrize = {
     blockId: string;
+    slotId: string;
+    drawnAt: Date;
     drawOrder: number;
     eventParticipantId: string;
     prize: RafflePrizeRow;
@@ -312,6 +352,8 @@ export async function listWinners(raffleId: string, executor: Executor = db): Pr
     const rows = await executor
         .select({
             blockId: raffleWinners.blockId,
+            slotId: raffleWinners.slotId,
+            drawnAt: raffleWinners.drawnAt,
             drawOrder: raffleWinners.drawOrder,
             eventParticipantId: raffleWinners.eventParticipantId,
             prize: rafflePrizes

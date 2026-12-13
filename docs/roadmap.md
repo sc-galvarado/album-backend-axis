@@ -52,6 +52,14 @@ Depende de la feature 2 (eventos y participantes), no de Fotos. Decisiones (2026
 | 4. Resultados y ganadores | `/admin/rifas/$id/resultados`: ganadores por bloque con premio y hora, inventario sin sortear y CSV. Ganadores en Participantes (filtro y marca por evento). **Repetir el sorteo de un bloque** (anula el bloque completo, sin registro; los anulados vuelven a ser elegibles), desde la pantalla de sorteo y el panel. Specs: `feature-4-fase-4-resultados*.md`. | 🔨 en `dev` 2026-12-11 |
 | 5. Rifa → Sorteo | Renombre completo (2026-12-12): "rifa" pasa a "sorteo" en textos, URLs (`/admin/sorteos`), endpoints (`/api/sorteos`), código y estados (`abierto`/`cerrado`, migración `0012`); la pantalla proyectada pasa a **Tómbola** (`/tombola/$sorteoId`) y "Repetir sorteo" a **Volver a sortear el bloque**. Specs: `feature-4-fase-5-sorteos*.md`. | 🔨 en `dev` 2026-12-11 |
 
+## Feature 5: Bloques 1 a 1 con rodillo 🔨
+
+Decisiones (2026-12-13): un bloque 1 a 1 se sortea de a un premio, en el orden del bloque; la tómbola usa un rodillo de dígitos del boleto.
+
+| Fase | Qué incluye | Estado |
+|---|---|---|
+| 1. Bloque 1 a 1 | Switch "Sorteo 1 a 1" en el bloque (migración `0013`), `POST /api/bloques/:id/sortear` saca un ganador por tirada en un bloque 1 a 1, rodillo de dígitos en la tómbola. Specs: `feature-5-fase-1-uno-a-uno*.md`. | 🔨 en `dev` 2026-12-13 |
+
 ## Pendientes sueltos
 
 - **GitHub (lo hace el usuario):** activar la protección de la rama `main`; borrar los secretos viejos `HEALTH_URL` (en los dos repos) y `WEBHOOK_URL_FRONTEND`, y el environment `prod` del frontend.

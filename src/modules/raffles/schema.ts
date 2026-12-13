@@ -1,4 +1,4 @@
-import { check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { eventParticipants, events } from '../core/index.js';
 
@@ -70,6 +70,8 @@ export const raffleBlocks = pgTable(
         position: integer('position').notNull(),
         status: blockStatus('status').notNull().default('pendiente'),
         drawnAt: timestamp('drawn_at', { withTimezone: true }),
+        /** Un bloque 1 a 1 se sortea de a un lugar por tirada. */
+        oneByOne: boolean('one_by_one').notNull().default(false),
         createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
     },
     (table) => [unique('raffle_blocks_raffle_position_unique').on(table.raffleId, table.position)]

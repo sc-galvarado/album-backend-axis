@@ -52,7 +52,8 @@ export function toBloques(
         sorteadoEn: block.drawnAt?.toISOString() ?? null,
         lugares: slots.filter((slot) => slot.blockId === block.id).map(toLugar),
         siguiente: block.id === nextId,
-        ganadores: winners.get(block.id) ?? []
+        ganadores: winners.get(block.id) ?? [],
+        unoAUno: block.oneByOne
     }));
 }
 

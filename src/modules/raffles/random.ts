@@ -28,3 +28,10 @@ export function shuffle<T>(items: readonly T[]): T[] {
     }
     return result;
 }
+
+/** Un elemento al azar de una lista que no está vacía. */
+export function pickOne<T>(items: readonly T[]): T {
+    const item = items[randomInt(0, items.length)];
+    if (item === undefined) throw new Error('No hay de dónde elegir');
+    return item;
+}
