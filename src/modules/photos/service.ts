@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { conflict, forbidden, notFound } from '../../shared/http/errors.js';
-import { env } from '../../config/env.js';
 import { pgErrorCode, PG_FOREIGN_KEY_VIOLATION } from '../../shared/db/pg-errors.js';
 import {
     getEventSlug,
@@ -53,7 +52,6 @@ export const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
 
 export function getAlbumConfig(): AlbumConfigData {
     return {
-        maxFotosPorSubida: env.MAX_PHOTOS_PER_UPLOAD,
         maxMbPorFoto: MAX_MB_PER_PHOTO,
         formatos: [...PHOTO_FORMATS]
     };

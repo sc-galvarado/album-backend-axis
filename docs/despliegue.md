@@ -159,7 +159,6 @@ En **cada repo**:
 | `ADMIN_INITIAL_USERNAME` | Sí (mínimo 3) | el que se defina |
 | `ADMIN_INITIAL_PASSWORD` | Sí (mínimo 8) | clave fuerte |
 | `LOG_LEVEL` | No (`info`) | `info` |
-| `MAX_PHOTOS_PER_UPLOAD` | No (`4`) | `4` |
 | `REGISTRO_MAX_POR_MINUTO` | No (`20`) | `300` antes de un evento (muchos teléfonos salen por la misma IP pública) |
 | `SEED` | No (`false`) | `false`, siempre |
 

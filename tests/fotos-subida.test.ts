@@ -114,7 +114,6 @@ describe('GET /api/album/config', () => {
         const res = await request(app).get('/api/album/config');
         expect(res.status).toBe(200);
         expect(bodyOf<AlbumConfigData>(res).data).toEqual({
-            maxFotosPorSubida: 4,
             maxMbPorFoto: 15,
             formatos: ['image/jpeg', 'image/png', 'image/webp']
         });

@@ -182,7 +182,7 @@ Sin contraseña para los participantes, sin app que descargar y sin pasos extra.
    - El cursor de la paginación (scroll hacia abajo) y los eventos en tiempo real (fotos arriba) no se pisan: una foto nueva nunca se duplica ni cambia lo que ya se cargó hacia abajo.
 8. **Subida de fotos (en segundo plano):**
    - Puede subir fotos **cualquier persona de la lista del evento** (presente o no), en cualquier momento mientras el evento exista.
-   - Se pueden elegir varias fotos a la vez, hasta el máximo que define `.env` (`MAX_PHOTOS_PER_UPLOAD`, valor inicial: 4).
+   - Se pueden elegir varias fotos a la vez, **sin límite** (decidido 2026-12-14: un participante no tiene tope de fotos, ni por vez ni en total). Se suben de a una; si el servidor frena por el límite de 60 subidas por minuto por teléfono, la cola espera y sigue sola.
    - **El navegador achica cada foto antes de subirla** (lado mayor de 2560 px, JPEG): sube rápido con datos móviles. El servidor la vuelve a codificar sin metadatos (sin la ubicación GPS) y genera la **miniatura** para la grilla. La descarga es esa imagen, no el original del teléfono.
    - **Solo fotos:** JPEG, PNG y WebP (las HEIC del iPhone llegan convertidas por el teléfono o por el navegador). Los videos y otros archivos se rechazan con un aviso claro.
    - **Cada foto se sube en su propio request**, con progreso individual. Si falla por la red, el frontend reintenta solo. El participante puede seguir navegando mientras tanto.
@@ -235,7 +235,7 @@ _Decididas para la feature 3 (2026-12-10):_
 - **Acceso y HTTPS:** los asistentes entran **también con datos móviles**. El sitio se publica en internet con dominio y HTTPS: **TI pone el dominio y el proxy con certificado**, que reenvía al puerto del frontend. La app se adapta en la feature 3, fase 5 (`X-Forwarded-Proto`, cookies `Secure`, `PUBLIC_BASE_URL`, SSE a través de los proxies).
 - **Tiempo real:** **SSE** (los clientes solo reciben; las acciones van por REST; reconexión con `Last-Event-ID`). nginx y el proxy de TI no tienen que cortar ni bufferizar las conexiones largas.
 - **Subidas idempotentes:** el frontend manda un ID por archivo (UUID); un reintento con el mismo ID devuelve la foto ya guardada.
-- **Límites de subida:** solo fotos (JPEG, PNG, WebP), 15 MB por archivo como tope del servidor (el navegador ya las achica), hasta `MAX_PHOTOS_PER_UPLOAD` por vez.
+- **Límites de subida:** solo fotos (JPEG, PNG, WebP), 15 MB por archivo como tope del servidor (el navegador ya las achica), sin tope de fotos por vez ni por participante (solo el límite de 60 subidas por minuto por teléfono, que la cola respeta sola).
 
 _Decididas para la feature 4 (2026-12-11):_
 - **Premios dentro del bloque:** el sorteo elige al azar los N ganadores **y reparte al azar los premios del bloque entre ellos** (todo con `crypto.randomInt`, en la misma transacción). El orden del bloque no decide quién gana qué; la tómbola muestra las bolas en el orden de salida, cada una con el premio que le tocó.
@@ -255,7 +255,7 @@ _Siguen pendientes:_
   - El `requestId` no va en el cuerpo: viaja en el header `x-request-id`.
   - En el frontend, TanStack Query lee `data` en los éxitos y muestra `title` y `message` en los errores (con Sonner o junto al campo, según el caso).
 - Código organizado por módulos (`core`, `photos`, `raffles`). Un módulo no importa nada de otro módulo que no sea Core.
-- La configuración se lee de variables de entorno (`.env`): puerto, conexión a la BD, carpeta de uploads, secreto de sesión, credenciales iniciales del admin, URL base pública y `MAX_PHOTOS_PER_UPLOAD`. El `.env` no se commitea.
+- La configuración se lee de variables de entorno (`.env`): puerto, conexión a la BD, carpeta de uploads, secreto de sesión, credenciales iniciales del admin y URL base pública. El `.env` no se commitea.
 - Cada feature se documenta en `docs/features/[nombre-feature].md`.
 
 ## Features implementadas

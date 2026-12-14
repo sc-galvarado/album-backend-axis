@@ -3736,3 +3736,36 @@ curl -i -H 'content-type: application/json' -d '{"name":"Ana Pérez","identidad"
 curl -i -H 'content-type: application/json' -d '{"name":"Otra","identidad":"0125072005 00044"}' http://localhost:3000/api/participantes/registro   # 400 (espacio en el medio)
 curl -i -H 'content-type: application/json' -d '{"name":"Otra","identidad":"012507200500044"}' http://localhost:3000/api/participantes/registro   # 200, misma persona
 ```
+
+---
+
+## Feature 5, fase 3: fotos sin límite
+
+Un participante **no tiene tope de fotos**, ni por subida ni en total (decidido 2026-12-14). Módulo: `photos`. Se elimina la variable `MAX_PHOTOS_PER_UPLOAD`.
+
+### Cambio
+
+`GET /api/album/config` (público) deja de traer `maxFotosPorSubida`. Conserva `maxMbPorFoto` y `formatos`:
+
+```ts
+export const albumConfigDataSchema = z.object({
+    maxMbPorFoto: z.number().int().min(1),
+    formatos: z.array(z.string())
+});
+```
+
+```json
+{
+  "statusCode": 200,
+  "title": "Configuración del álbum",
+  "message": "Límites de la subida de fotos.",
+  "success": true,
+  "data": { "maxMbPorFoto": 15, "formatos": ["image/jpeg", "image/png", "image/webp"] }
+}
+```
+
+### Lo que no cambia
+
+- `POST /api/album/:slug/fotos` (una foto por request) no cuenta fotos: ya no hay `409`/`413` por cantidad, porque nunca los hubo en el servidor (el tope era solo del cliente).
+- El límite de ritmo por dispositivo (60 subidas por minuto, `UPLOAD_MAX_PER_WINDOW`) sigue: al pasarse responde `429` con `Retry-After`, y el cliente reintenta solo.
+- Esta sección reemplaza al `maxFotosPorSubida` de las secciones anteriores.

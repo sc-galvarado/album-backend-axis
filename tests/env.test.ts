@@ -10,11 +10,9 @@ const testEnv = parseDotenv(readFileSync(new URL('../.env.test', import.meta.url
 
 describe('configuración', () => {
     it('acepta la configuración de .env.test y aplica tipos y defaults', () => {
-        const { MAX_PHOTOS_PER_UPLOAD: _omitted, ...withoutMax } = testEnv;
-        const env = parseEnv({ ...withoutMax, CORS_ORIGINS: 'http://a.test, http://b.test', TRUST_PROXY: '1' });
+        const env = parseEnv({ ...testEnv, CORS_ORIGINS: 'http://a.test, http://b.test', TRUST_PROXY: '1' });
 
         expect(env.PORT).toBe(3001);
-        expect(env.MAX_PHOTOS_PER_UPLOAD).toBe(4);
         expect(env.CORS_ORIGINS).toEqual(['http://a.test', 'http://b.test']);
         expect(env.TRUST_PROXY).toBe(1);
     });
@@ -42,11 +40,11 @@ describe('configuración', () => {
 
     it('nombra todas las variables con problemas', () => {
         try {
-            parseEnv({ ...testEnv, SESSION_SECRET: 'corto', MAX_PHOTOS_PER_UPLOAD: 'muchas' });
+            parseEnv({ ...testEnv, SESSION_SECRET: 'corto', PORT: 'muchas' });
             expect.unreachable();
         } catch (error) {
             expect(error).toBeInstanceOf(EnvValidationError);
-            expect((error as EnvValidationError).variables.sort()).toEqual(['MAX_PHOTOS_PER_UPLOAD', 'SESSION_SECRET']);
+            expect((error as EnvValidationError).variables.sort()).toEqual(['PORT', 'SESSION_SECRET']);
             expect((error as Error).message).toMatch(/SESSION_SECRET: Tiene que tener al menos 32 caracteres/);
         }
     });

@@ -60,6 +60,7 @@ Decisiones (2026-12-13 y 2026-12-14): un bloque 1 a 1 se sortea de a un premio, 
 |---|---|---|
 | 1. Bloque 1 a 1 | Switch "Sorteo 1 a 1" en el bloque (migración `0013`), `POST /api/bloques/:id/sortear` saca un ganador por tirada en un bloque 1 a 1, rodillo de dígitos en la tómbola. Specs: `feature-5-fase-1-uno-a-uno*.md`. | ✅ 2026-12-13 |
 | 2. Tómbola, identidad libre, QR e importación | Tómbola sin columna de bloques (`↑`/`↓`), lista de ganadores solo con los revelados (nombre y premio, sin boleto). Identidad en texto libre (letras, dígitos y guiones, 1 a 30), unicidad sin guiones ni espacios (`identidad_key`, migración `0014`). Sin QR en el detalle de la foto. El importador encuentra los encabezados en las primeras 20 filas. Specs: `feature-5-fase-2-identidad-libre*.md`. | ✅ 2026-12-14 |
+| 3. Fotos sin límite y favicon | Sin tope de fotos por vez ni por participante: se retira `MAX_PHOTOS_PER_UPLOAD` y `maxFotosPorSubida`; la cola achica de a una foto (memoria en teléfonos viejos) y sigue respetando el límite de 60 por minuto por teléfono. Favicon oficial de UNO (fondo blanco) y `site.webmanifest`. | ✅ 2026-12-14 |
 
 ## Pendientes sueltos
 

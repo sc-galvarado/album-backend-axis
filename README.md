@@ -66,7 +66,6 @@ Copiá `.env.example` a `.env`: cada variable está comentada. Se validan con zo
 | `UPLOADS_DIR`                                       | Carpeta de las fotos subidas. **Obligatoria.**                                                                               |
 | `SESSION_SECRET`                                    | Secreto que firma la cookie de sesión del Admin, mínimo 32 caracteres. Cambiarlo cierra todas las sesiones. **Obligatoria.** |
 | `ADMIN_INITIAL_USERNAME` / `ADMIN_INITIAL_PASSWORD` | Admin inicial (mínimo 3 y 8 caracteres). Se crea al arrancar **solo si no hay ningún admin** (ver abajo). **Obligatorias.**  |
-| `MAX_PHOTOS_PER_UPLOAD`                             | Máximo de fotos por subida (entero, por defecto 4).                                                                          |
 | `REGISTRO_MAX_POR_MINUTO`                           | Registros por minuto por IP (entero de 1 a 10000, por defecto 20). Ver "Detrás de un proxy con HTTPS".                       |
 
 Las pruebas usan `.env.test` (valores de prueba, sin secretos reales), que apunta a la base `album_test`.
