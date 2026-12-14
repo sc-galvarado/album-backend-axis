@@ -46,6 +46,7 @@ function newIdentidad(): string {
     let digits = '9';
     for (let i = 0; i < 12; i += 1) digits += String(randomInt(10));
     usedIdentidades.add(`${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8)}`);
+    usedIdentidades.add(digits);
     return digits;
 }
 const formatIdentidad = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 8)}-${d.slice(8)}`;

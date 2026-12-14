@@ -89,7 +89,7 @@ export async function resolveSession(session: Session): Promise<Session | null> 
 
 /**
  * Registra al invitado: reutiliza el contacto de esa identidad (conservando su nombre) o lo crea,
- * y le abre una sesión de dispositivo nueva. `body` ya viene validado (identidad normalizada con guiones).
+ * y le abre una sesión de dispositivo nueva. `body` ya viene validado (identidad en mayúsculas, ver `identidadSchema`).
  * Devuelve el participante, el token en claro (única vez que existe fuera del request) y si el contacto es nuevo.
  */
 export async function registerParticipante(

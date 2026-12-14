@@ -3689,3 +3689,50 @@ curl -b cookies.txt localhost:3000/api/sorteos/$SORTEO/tombola
 curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/anular
 curl -b cookies.txt localhost:3000/api/sorteos/$SORTEO/resultados
 ```
+
+---
+
+## Feature 5, fase 2: identidad libre
+
+La identidad pasa a ser **texto libre, sin máscara**. Esta sección **reemplaza** el formato `0000-0000-00000` y el mensaje con formato de las secciones anteriores (registro del invitado, alta manual, edición, importación, ganadores y resultados). Todo lo demás de esos endpoints queda igual. Módulo: `core`.
+
+### Regla de la identidad
+
+- **Caracteres:** letras (`A-Z`, sin tildes), dígitos y guiones (`-`), de **1 a 30** caracteres, contados sobre el texto ya recortado y **con** los guiones. Tiene que haber al menos una letra o un dígito (`---` no vale). Los espacios en el medio no valen.
+- **Se guarda como se escribió**, sin espacios al principio ni al final y **en mayúsculas**: `" 01-2507-2005-00044 "` -> `"01-2507-2005-00044"`, `"ab-123"` -> `"AB-123"`. **Ya no se agregan ni se mueven guiones.** Las identidades existentes quedan como estaban (`0801-1997-04643`).
+- **Unicidad:** se compara **sin guiones ni espacios** y en mayúsculas. `0801199704643` y `0801-1997-04643` son la misma persona. En el registro (`POST /api/participantes/registro`), el alta manual, la edición y la importación se reutiliza a la persona existente con esa comparación; la persona conserva la identidad **con la que se guardó primero**.
+- **Búsqueda** (`buscar` de la lista de participantes y pasar lista): encuentra por identidad con o sin guiones, por coincidencia parcial (`080119` o `0801-1997` encuentran `0801-1997-04643`; `2507` encuentra `01-2507-2005-00044`). Sigue buscando también por nombre y por boleto (`#12`).
+- **Importación:** cada fila se valida con la misma regla. Si la celda viene como número, se toma su texto entero (sin notación científica); los ceros a la izquierda solo se conservan si el archivo los trae como texto.
+
+### Esquema
+
+Copiado textual de `src/modules/core/validators.ts`.
+
+```ts
+export const IDENTIDAD_MESSAGE = 'Escribí una identidad válida.';
+
+export const identidadSchema = z
+    .string({ message: IDENTIDAD_MESSAGE })
+    .trim()
+    // Una sola regla (un solo error por campo): 1 a 30 caracteres, solo letras, dígitos y guiones, con alguna letra o dígito.
+    .refine((value) => value.length <= 30 && /^[A-Za-z0-9-]+$/.test(value) && /[A-Za-z0-9]/.test(value), {
+        message: IDENTIDAD_MESSAGE
+    })
+    .transform((value) => value.toUpperCase());
+```
+
+### Cambios en las respuestas
+
+- Donde las respuestas decían `identidad` con formato `0000-0000-00000` (`participante.identidad`, `persona.identidad`, `identidad` de los resultados del sorteo y de los avisos de la importación), ahora es **`z.string()` sin formato**. Ninguna respuesta cambia de forma.
+- `400` de validación: `path: "identidad"` con `message` **`Escribí una identidad válida.`** (sin el formato) en el registro, el alta manual, la edición y la importación (el aviso `Identidad inválida`). Falla por caracteres fuera de los permitidos, más de 30 caracteres, vacío o valor que no es texto.
+- `409 Identidad repetida` (alta manual y edición): ahora también cuando la otra persona tiene la misma identidad **sin contar guiones ni espacios**.
+- Los avisos de la importación devuelven la identidad ya normalizada (mayúsculas, sin espacios en los extremos) si la fila es repetida, y el valor tal como vino si es inválida (sin cambios).
+
+### Probar a mano
+
+```bash
+curl -i -H 'content-type: application/json' -d '{"name":"Ana Pérez","identidad":"01-2507-2005-00044"}' http://localhost:3000/api/participantes/registro
+# Misma persona sin guiones: 200, mismo id
+curl -i -H 'content-type: application/json' -d '{"name":"Otra","identidad":"0125072005 00044"}' http://localhost:3000/api/participantes/registro   # 400 (espacio en el medio)
+curl -i -H 'content-type: application/json' -d '{"name":"Otra","identidad":"012507200500044"}' http://localhost:3000/api/participantes/registro   # 200, misma persona
+```

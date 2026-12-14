@@ -1,5 +1,6 @@
 import { count, eq, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
+import { identidadKey } from './identidad.js';
 import { adminUsers, contacts, deviceSessions, type AdminUser, type Contact } from './schema.js';
 
 /** `SELECT 1` contra la base. Rechaza si la base no responde. */
@@ -48,7 +49,7 @@ export type RegisterContactInput = { name: string; identidad: string; tokenHash:
 /**
  * En una transacción: crea el contacto si no existe (`origin = 'registro'`) o reutiliza el existente
  * (sin tocar su nombre), y le crea una sesión de dispositivo nueva.
- * Seguro con dos registros simultáneos de la misma identidad: `INSERT … ON CONFLICT (identidad) DO NOTHING`
+ * Seguro con dos registros simultáneos de la misma identidad: `INSERT … ON CONFLICT (identidad_key) DO NOTHING`
  * espera al otro insert y, si no insertó, el `SELECT` (READ COMMITTED) ya ve el contacto confirmado.
  */
 export async function registerContactSession(
@@ -58,12 +59,12 @@ export async function registerContactSession(
         const [inserted] = await tx
             .insert(contacts)
             .values({ name: input.name, identidad: input.identidad, origin: 'registro' })
-            .onConflictDoNothing({ target: contacts.identidad })
+            .onConflictDoNothing({ target: contacts.identidadKey })
             .returning();
 
         let contact = inserted;
         if (contact === undefined) {
-            [contact] = await tx.select().from(contacts).where(eq(contacts.identidad, input.identidad)).limit(1);
+            [contact] = await tx.select().from(contacts).where(eq(contacts.identidadKey, identidadKey(input.identidad))).limit(1);
         }
         if (contact === undefined) {
             // Solo si alguien borró el contacto entre el insert y el select: lo trata el manejador de errores (500).

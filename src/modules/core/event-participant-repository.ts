@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { contacts, eventParticipants, events, type Contact, type EventParticipantRow } from './schema.js';
+import { identidadKey } from './identidad.js';
 import { escapeLike, pgErrorCode, PG_UNIQUE_VIOLATION } from '../../shared/db/pg-errors.js';
 
 export type ParticipantWithContact = { participant: EventParticipantRow; contact: Contact };
@@ -40,8 +41,8 @@ function filterConditions(eventId: string, filter: ParticipantFilter): SQL {
         conditions.push(ticket === null ? sql`false` : eq(eventParticipants.ticketNumber, ticket));
     } else if (buscar !== '') {
         const alternatives: SQL[] = [sql`${nameKey} LIKE unaccent(lower(${`%${escapeLike(buscar)}%`})) ESCAPE '\\'`];
-        const digits = buscar.replace(/\D/g, '');
-        if (digits !== '') alternatives.push(sql`replace(${contacts.identidad}, '-', '') LIKE ${`%${digits}%`}`);
+        const key = identidadKey(buscar).replace(/[^A-Z0-9]/g, '');
+        if (key !== '') alternatives.push(sql`${contacts.identidadKey} LIKE ${`%${key}%`}`);
         const ticket = ticketFromSearch(buscar);
         if (ticket !== null) alternatives.push(eq(eventParticipants.ticketNumber, ticket));
         const search = or(...alternatives);
@@ -103,7 +104,7 @@ export async function findParticipant(eventId: string, participantId: string): P
 }
 
 export async function findContactByIdentidad(identidad: string): Promise<Contact | null> {
-    const [contact] = await db.select().from(contacts).where(eq(contacts.identidad, identidad)).limit(1);
+    const [contact] = await db.select().from(contacts).where(eq(contacts.identidadKey, identidadKey(identidad))).limit(1);
     return contact ?? null;
 }
 
@@ -157,11 +158,11 @@ export async function addManualParticipant(
             const [inserted] = await tx
                 .insert(contacts)
                 .values({ name: input.name, identidad: input.identidad, origin: 'manual' })
-                .onConflictDoNothing({ target: contacts.identidad })
+                .onConflictDoNothing({ target: contacts.identidadKey })
                 .returning();
             let contact = inserted;
             if (contact === undefined) {
-                [contact] = await tx.select().from(contacts).where(eq(contacts.identidad, input.identidad)).limit(1);
+                [contact] = await tx.select().from(contacts).where(eq(contacts.identidadKey, identidadKey(input.identidad))).limit(1);
             }
             if (contact === undefined) throw new Error('No se pudo crear ni encontrar a la persona');
 
@@ -215,20 +216,20 @@ export async function addImportedBatch(
         const created = await tx
             .insert(contacts)
             .values(rows.map((row) => ({ name: row.name, identidad: row.identidad, origin: 'importacion' as const })))
-            .onConflictDoNothing({ target: contacts.identidad })
-            .returning({ identidad: contacts.identidad });
-        const createdSet = new Set(created.map((row) => row.identidad));
+            .onConflictDoNothing({ target: contacts.identidadKey })
+            .returning({ key: contacts.identidadKey });
+        const createdSet = new Set(created.map((row) => row.key));
 
         const people = await tx
-            .select({ id: contacts.id, identidad: contacts.identidad })
+            .select({ id: contacts.id, key: contacts.identidadKey })
             .from(contacts)
             .where(
                 inArray(
-                    contacts.identidad,
-                    rows.map((row) => row.identidad)
+                    contacts.identidadKey,
+                    rows.map((row) => identidadKey(row.identidad))
                 )
             );
-        const idByIdentidad = new Map(people.map((person) => [person.identidad, person.id]));
+        const idByIdentidad = new Map(people.map((person) => [person.key, person.id]));
 
         const already = await tx
             .select({ contactId: eventParticipants.contactId })
@@ -245,10 +246,10 @@ export async function addImportedBatch(
         const alreadySet = new Set(already.map((row) => row.contactId));
 
         const toAdd = rows.flatMap((row) => {
-            const contactId = idByIdentidad.get(row.identidad);
+            const contactId = idByIdentidad.get(identidadKey(row.identidad));
             return contactId === undefined || alreadySet.has(contactId)
                 ? []
-                : [{ identidad: row.identidad, contactId }];
+                : [{ key: identidadKey(row.identidad), contactId }];
         });
         if (toAdd.length > 0) {
             const first = await reserveTickets(tx, eventId, toAdd.length);
@@ -263,7 +264,7 @@ export async function addImportedBatch(
         }
         return {
             agregados: toAdd.length,
-            personasNuevas: toAdd.filter((item) => createdSet.has(item.identidad)).length,
+            personasNuevas: toAdd.filter((item) => createdSet.has(item.key)).length,
             yaEnLista: rows.length - toAdd.length
         };
     });

@@ -17,6 +17,7 @@ import type {
     ParticipanteEvento,
     ParticipanteEventoData
 } from '../src/modules/core/validators.js';
+import { identidadKey } from '../src/modules/core/identidad.js';
 import { bodyOf } from './helpers.js';
 
 /**
@@ -38,8 +39,9 @@ function withDashes(digits: string): string {
 function newIdentidad(): [string, string] {
     let digits = '9';
     for (let i = 0; i < 12; i += 1) digits += String(randomInt(10));
+    usedIdentidades.add(digits);
     usedIdentidades.add(withDashes(digits));
-    return [digits, withDashes(digits)];
+    return [digits, digits];
 }
 
 /** La sesión del Admin es una cookie firmada: no hace falta que exista en `admin_users`. */
@@ -276,7 +278,7 @@ describe('POST /api/eventos/:eventoId/participantes', () => {
     it('400 con datos inválidos', async () => {
         const app = newApp();
         const e = await newEvent(app);
-        const res = await api(app).post(base(e), { name: 'A', identidad: '123' });
+        const res = await api(app).post(base(e), { name: 'A', identidad: '12!' });
         expect(res.status).toBe(400);
         const paths = bodyOf<{ path: string }[]>(res).data.map((x) => x.path);
         expect(paths).toEqual(expect.arrayContaining(['name', 'identidad']));
@@ -639,7 +641,7 @@ describe('PATCH participante (edita a la persona)', () => {
         const e = await newEvent(app);
         const p = await addP(app, e, `${PREFIX} Valida`);
         expect((await api(app).patch(`${base(e)}/${p.id}`, {})).status).toBe(400);
-        expect((await api(app).patch(`${base(e)}/${p.id}`, { identidad: '12' })).status).toBe(400);
+        expect((await api(app).patch(`${base(e)}/${p.id}`, { identidad: '1 2' })).status).toBe(400);
     });
 });
 
@@ -779,7 +781,7 @@ describe('importación: proceso por lotes', () => {
                 { fila: 2, name: `${PREFIX} M1`, identidad: d1 },
                 { fila: 3, name: `${PREFIX} M2`, identidad: d2 },
                 { fila: 4, name: `${PREFIX} M3`, identidad: d3 },
-                { fila: 5, name: `${PREFIX} M4`, identidad: '123' },
+                { fila: 5, name: `${PREFIX} M4`, identidad: '12 3' },
                 { fila: 6, name: `${PREFIX} Repe`, identidad: d1 }
             ]
         });
@@ -803,8 +805,8 @@ describe('importación: proceso por lotes', () => {
             avisosOmitidos: 0
         });
         expect(fin?.event === 'fin' ? fin.avisos : []).toEqual([
-            { fila: 5, identidad: '123', motivo: 'Identidad inválida' },
-            { fila: 6, identidad: withDashes(d1), motivo: 'Repetida en la fila 2' }
+            { fila: 5, identidad: '12 3', motivo: 'Identidad inválida' },
+            { fila: 6, identidad: d1, motivo: 'Repetida en la fila 2' }
         ]);
         const late: ImportEvent[] = [];
         manager.subscribe(started.id, (x) => late.push(x));
@@ -883,7 +885,7 @@ describe('importación: HTTP', () => {
             { fila: 4, name: `${PREFIX} Ya estaba`, identidad: inDashed },
             { fila: 5, name: `${PREFIX} N2`, identidad: n2 },
             { fila: 6, name: 'X', identidad: n3 },
-            { fila: 7, name: null, identidad: 'abc' },
+            { fila: 7, name: null, identidad: 'ab c' },
             { fila: 8, name: `${PREFIX} N1 repetido`, identidad: withDashes(n1) }
         ]);
         const stream = await readStream(app, `/api/participantes/importaciones/${id}/eventos`);
@@ -919,7 +921,7 @@ describe('importación: HTTP', () => {
             },
             warnings: [
                 { fila: 6, identidad: n3, motivo: 'Nombre vacío o muy corto' },
-                { fila: 7, identidad: 'abc', motivo: 'Identidad inválida' },
+                { fila: 7, identidad: 'ab c', motivo: 'Identidad inválida' },
                 { fila: 8, identidad: withDashes(n1), motivo: 'Repetida en la fila 2' }
             ]
         });
@@ -931,16 +933,16 @@ describe('importación: HTTP', () => {
         const data = await list(app, e);
         expect(data.participantes.map((p) => [p.boleto, p.persona.identidad, p.agregadoPor])).toEqual([
             [1, inDashed, 'manual'],
-            [2, withDashes(n1), 'importacion'],
+            [2, n1, 'importacion'],
             [3, exDashed, 'importacion'],
-            [4, withDashes(n2), 'importacion']
+            [4, n2, 'importacion']
         ]);
         // La persona existente conserva su nombre y su origen; la nueva queda con origin importacion.
         expect(data.participantes[2]?.persona.name).toBe(`${PREFIX} Existente`);
         const [created] = await db
             .select()
             .from(contacts)
-            .where(eq(contacts.identidad, withDashes(n1)));
+            .where(eq(contacts.identidad, n1));
         expect(created?.origin).toBe('importacion');
         const [existing] = await db.select().from(contacts).where(eq(contacts.identidad, exDashed));
         expect(existing?.origin).toBe('manual');
@@ -979,7 +981,7 @@ describe('importación: HTTP', () => {
         const filas: Fila[] = Array.from({ length: 1500 }, (_, i) => ({
             fila: i + 2,
             name: 'Nombre válido',
-            identidad: 'mal'
+            identidad: 'mal formada'
         }));
         const id = await startImport(app, e, filas);
         const res = await waitForDone(app, id);
@@ -1066,4 +1068,100 @@ describe('importación: HTTP', () => {
         });
         expect(tooBig.status).toBe(413);
     }, 30_000);
+});
+
+describe('identidad libre (feature 5, fase 2)', () => {
+    /** Una identidad con el formato de otro documento (`01-2507-2005-00044`), única por prueba. */
+    function newOtroFormato(): [string, string] {
+        let tail = '';
+        for (let i = 0; i < 5; i += 1) tail += String(randomInt(10));
+        const dashed = `99-2507-2005-${tail}`;
+        const plain = dashed.replaceAll('-', '');
+        usedIdentidades.add(dashed);
+        usedIdentidades.add(plain);
+        return [dashed, plain];
+    }
+
+    it('alta manual con otro formato: se guarda como se escribió y en mayúsculas', async () => {
+        const app = newApp();
+        const e = await newEvent(app);
+        const [dashed] = newOtroFormato();
+        const res = await api(app).post(base(e), { name: `${PREFIX} Otra`, identidad: `  ${dashed.toLowerCase()}x ` });
+        usedIdentidades.add(`${dashed}X`);
+        expect(res.status).toBe(201);
+        expect(bodyOf<ParticipanteEventoData>(res).data.participante.persona.identidad).toBe(`${dashed}X`);
+    });
+
+    it('rechaza caracteres inválidos y más de 30 caracteres con el mensaje sin formato', async () => {
+        const app = newApp();
+        const e = await newEvent(app);
+        for (const identidad of ['12.34', 'ab_c', '1 2', 'ñ1', '1'.repeat(31), '---', '']) {
+            const res = await api(app).post(base(e), { name: `${PREFIX} Mala`, identidad });
+            expect(res.status, identidad).toBe(400);
+            expect(bodyOf(res).data).toEqual([{ path: 'identidad', message: 'Escribí una identidad válida.' }]);
+        }
+        const ok = await api(app).post(base(e), { name: `${PREFIX} Larga`, identidad: '7'.repeat(30) });
+        usedIdentidades.add('7'.repeat(30));
+        expect(ok.status).toBe(201);
+    });
+
+    it('la misma persona con y sin guiones: alta manual, edición e importación no la duplican', async () => {
+        const app = newApp();
+        const e = await newEvent(app);
+        const other = await newEvent(app);
+        const [dashed, plain] = newOtroFormato();
+        const first = await addP(app, e, `${PREFIX} Primera`, dashed);
+
+        // Alta manual en otro evento sin guiones: reutiliza a la persona (y conserva la identidad del primer registro).
+        const manual = await api(app).post(base(other), { name: `${PREFIX} Otra vez`, identidad: plain });
+        expect(manual.status).toBe(201);
+        expect(bodyOf<ParticipanteEventoData>(manual).data.participante.persona).toMatchObject({
+            id: first.persona.id,
+            identidad: dashed
+        });
+        // Ya está en la lista: 409 con la misma identidad en el otro formato.
+        const dup = await api(app).post(base(e), { name: `${PREFIX} Dup`, identidad: plain });
+        expect(dup.status).toBe(409);
+
+        // Edición: otra persona no puede tomar la misma identidad sin guiones.
+        const third = await addP(app, e, `${PREFIX} Tercera`);
+        const patch = await api(app).patch(`${base(e)}/${third.id}`, { identidad: plain });
+        expect(patch.status).toBe(409);
+        expect(bodyOf(patch).data).toEqual({ path: ['identidad'] });
+
+        // Importación: la persona existente se suma sin duplicarse.
+        const e3 = await newEvent(app);
+        const id = await startImport(app, e3, [{ fila: 2, name: `${PREFIX} Imp`, identidad: plain }]);
+        const done = bodyOf<ImportacionData>(await waitForDone(app, id)).data.importacion;
+        expect(done).toMatchObject({ agregados: 1, personasNuevas: 0 });
+        const rows = await db.select().from(contacts).where(eq(contacts.identidadKey, identidadKey(plain)));
+        expect(rows).toHaveLength(1);
+    });
+
+    it('busca por identidad con y sin guiones, completa o parcial', async () => {
+        const app = newApp();
+        const e = await newEvent(app);
+        const [dashed, plain] = newOtroFormato();
+        const p = await addP(app, e, `${PREFIX} Buscable`, dashed);
+        for (const q of [dashed, plain, dashed.slice(3, 12), plain.slice(2, 9), '2507-2005']) {
+            const res = await list(app, e, `buscar=${encodeURIComponent(q)}`);
+            expect(res.participantes.map((x) => x.id), q).toEqual([p.id]);
+        }
+    });
+
+    it('importación: una celda numérica conserva todos sus dígitos y las de texto, sus ceros', async () => {
+        const app = newApp();
+        const e = await newEvent(app);
+        const num = 9_000_000_000_000 + randomInt(1_000_000);
+        const text = `0${String(randomInt(100_000_000, 999_999_999))}`;
+        usedIdentidades.add(String(num));
+        usedIdentidades.add(text);
+        const id = await startImport(app, e, [
+            { fila: 2, name: `${PREFIX} Numero`, identidad: num },
+            { fila: 3, name: `${PREFIX} Texto`, identidad: text }
+        ]);
+        await waitForDone(app, id);
+        const identidades = (await list(app, e)).participantes.map((p) => p.persona.identidad);
+        expect(identidades).toEqual([String(num), text]);
+    });
 });

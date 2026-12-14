@@ -32,13 +32,18 @@ export const contactOrigin = pgEnum('contact_origin', ['registro', 'manual', 'im
 
 /**
  * Contactos (las personas): la lista compartida entre módulos (Fotos y Sorteos la leen a través del servicio de Core).
- * `identidad` se guarda siempre normalizada con guiones (`0000-0000-00000`, ver `identidadSchema`) y es única.
+ * `identidad` es texto libre (se guarda como se escribió, en mayúsculas). La unicidad es de `identidad_key`: la
+ * identidad sin guiones ni espacios y en mayúsculas, que calcula la base (columna generada) para que nunca se desfase.
  * No tienen estado global: asistencia y exclusión del sorteo son de cada evento (`event_participants`).
  */
 export const contacts = pgTable('contacts', {
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
-    identidad: text('identidad').notNull().unique(),
+    identidad: text('identidad').notNull(),
+    identidadKey: text('identidad_key')
+        .notNull()
+        .unique()
+        .generatedAlwaysAs(sql`upper(replace(replace(identidad, '-', ''), ' ', ''))`),
     origin: contactOrigin('origin').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })

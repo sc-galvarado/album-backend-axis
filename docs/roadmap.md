@@ -40,25 +40,26 @@ Depende de la feature 2 (la lista del evento decide quién ve y sube). Decisione
 | 4. Presentación | Slideshow a pantalla completa de las fotos visibles (de la más vieja a la más nueva, en bucle, 7 s por foto), con descripción y autor. Las nuevas se muestran enseguida y las ocultas o eliminadas salen al instante (SSE existentes). La abre el Admin desde el panel en una pestaña nueva (`/admin/presentacion/<id>`, sin registrar la computadora) y los participantes desde el álbum. Teclado y control de presentaciones. | `feature-3-fase-4-presentacion*.md` | ✅ 2026-12-11 (e2e escrito, sin correr) |
 | 5. Publicación con HTTPS | La app detrás del proxy de TI en `https://momentos-que-nos-unen.uno-ca.com`: el nginx del frontend acepta `X-Forwarded-For`/`X-Forwarded-Proto` solo del proxy (`TRUSTED_PROXY_CIDR`) y le pasa al backend la IP real y `https` (cookie `Secure`, límites por teléfono), HSTS solo en HTTPS, log con la IP del proxy. Límite de registros configurable (`REGISTRO_MAX_POR_MINUTO`). Apagado ordenado (cierra SSE y ZIP en curso). | `feature-3-fase-5-https*.md` | ✅ 2026-12-11 (falta configurar Portainer y la IP del proxy de TI) |
 
-## Feature 4: Sorteos por evento (antes "Rifas") 🔨
+## Feature 4: Sorteos por evento (antes "Rifas") ✅
 
 Depende de la feature 2 (eventos y participantes), no de Fotos. Decisiones (2026-12-11): los premios del bloque se reparten al azar entre los ganadores, un ganador que no se presenta no se registra, la pantalla de sorteo se maneja desde la misma computadora y la rifa tiene estados `borrador` / `abierta` / `cerrada`. Ver "Decisiones pendientes" en `docs/project-context.md`.
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
-| 1. Rifas e inventario | Crear rifas dentro de un evento (`/admin/rifas`, con selector de evento) con estado, y su inventario de premios en `/admin/rifas/$id/bloques` (nombre, foto, cantidad, orden con ▲▼). Elegibles del evento. Specs: `feature-4-fase-1-rifas*.md`. | 🔨 en `dev` 2026-12-11 |
-| 2. Bloques | `/admin/rifas/$id/bloques`: un lugar por unidad de premio, dividir automáticamente, mover lugares (tocando o arrastrando), crear, borrar y reordenar bloques, aviso si un bloque supera a los elegibles. Specs: `feature-4-fase-2-bloques*.md`. | 🔨 en `dev` 2026-12-11 |
-| 3. Sorteo | Sorteo transaccional de un bloque completo entre los elegibles del evento (`crypto.randomInt`, premios repartidos al azar, nadie gana dos veces en el evento, ningún bloque se sortea dos veces, bloqueo por evento) y pantalla `/sorteo/$rifaId` con la tómbola, la revelación de a uno con confeti y teclado. Specs: `feature-4-fase-3-sorteo*.md`. | 🔨 en `dev` 2026-12-11 |
-| 4. Resultados y ganadores | `/admin/rifas/$id/resultados`: ganadores por bloque con premio y hora, inventario sin sortear y CSV. Ganadores en Participantes (filtro y marca por evento). **Repetir el sorteo de un bloque** (anula el bloque completo, sin registro; los anulados vuelven a ser elegibles), desde la pantalla de sorteo y el panel. Specs: `feature-4-fase-4-resultados*.md`. | 🔨 en `dev` 2026-12-11 |
-| 5. Rifa → Sorteo | Renombre completo (2026-12-12): "rifa" pasa a "sorteo" en textos, URLs (`/admin/sorteos`), endpoints (`/api/sorteos`), código y estados (`abierto`/`cerrado`, migración `0012`); la pantalla proyectada pasa a **Tómbola** (`/tombola/$sorteoId`) y "Repetir sorteo" a **Volver a sortear el bloque**. Specs: `feature-4-fase-5-sorteos*.md`. | 🔨 en `dev` 2026-12-11 |
+| 1. Rifas e inventario | Crear rifas dentro de un evento (`/admin/rifas`, con selector de evento) con estado, y su inventario de premios en `/admin/rifas/$id/bloques` (nombre, foto, cantidad, orden con ▲▼). Elegibles del evento. Specs: `feature-4-fase-1-rifas*.md`. | ✅ 2026-12-13 |
+| 2. Bloques | `/admin/rifas/$id/bloques`: un lugar por unidad de premio, dividir automáticamente, mover lugares (tocando o arrastrando), crear, borrar y reordenar bloques, aviso si un bloque supera a los elegibles. Specs: `feature-4-fase-2-bloques*.md`. | ✅ 2026-12-13 |
+| 3. Sorteo | Sorteo transaccional de un bloque completo entre los elegibles del evento (`crypto.randomInt`, premios repartidos al azar, nadie gana dos veces en el evento, ningún bloque se sortea dos veces, bloqueo por evento) y pantalla `/sorteo/$rifaId` con la tómbola, la revelación de a uno con confeti y teclado. Specs: `feature-4-fase-3-sorteo*.md`. | ✅ 2026-12-13 |
+| 4. Resultados y ganadores | `/admin/rifas/$id/resultados`: ganadores por bloque con premio y hora, inventario sin sortear y CSV. Ganadores en Participantes (filtro y marca por evento). **Repetir el sorteo de un bloque** (anula el bloque completo, sin registro; los anulados vuelven a ser elegibles), desde la pantalla de sorteo y el panel. Specs: `feature-4-fase-4-resultados*.md`. | ✅ 2026-12-13 |
+| 5. Rifa → Sorteo | Renombre completo (2026-12-12): "rifa" pasa a "sorteo" en textos, URLs (`/admin/sorteos`), endpoints (`/api/sorteos`), código y estados (`abierto`/`cerrado`, migración `0012`); la pantalla proyectada pasa a **Tómbola** (`/tombola/$sorteoId`) y "Repetir sorteo" a **Volver a sortear el bloque**. Specs: `feature-4-fase-5-sorteos*.md`. | ✅ 2026-12-13 |
 
-## Feature 5: Bloques 1 a 1 con rodillo 🔨
+## Feature 5: Bloques 1 a 1, tómbola e identidad libre ✅
 
-Decisiones (2026-12-13): un bloque 1 a 1 se sortea de a un premio, en el orden del bloque; la tómbola usa un rodillo de dígitos del boleto.
+Decisiones (2026-12-13 y 2026-12-14): un bloque 1 a 1 se sortea de a un premio, en el orden del bloque; la tómbola usa un rodillo de dígitos del boleto.
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
-| 1. Bloque 1 a 1 | Switch "Sorteo 1 a 1" en el bloque (migración `0013`), `POST /api/bloques/:id/sortear` saca un ganador por tirada en un bloque 1 a 1, rodillo de dígitos en la tómbola. Specs: `feature-5-fase-1-uno-a-uno*.md`. | 🔨 en `dev` 2026-12-13 |
+| 1. Bloque 1 a 1 | Switch "Sorteo 1 a 1" en el bloque (migración `0013`), `POST /api/bloques/:id/sortear` saca un ganador por tirada en un bloque 1 a 1, rodillo de dígitos en la tómbola. Specs: `feature-5-fase-1-uno-a-uno*.md`. | ✅ 2026-12-13 |
+| 2. Tómbola, identidad libre, QR e importación | Tómbola sin columna de bloques (`↑`/`↓`), lista de ganadores solo con los revelados (nombre y premio, sin boleto). Identidad en texto libre (letras, dígitos y guiones, 1 a 30), unicidad sin guiones ni espacios (`identidad_key`, migración `0014`). Sin QR en el detalle de la foto. El importador encuentra los encabezados en las primeras 20 filas. Specs: `feature-5-fase-2-identidad-libre*.md`. | ✅ 2026-12-14 |
 
 ## Pendientes sueltos
 

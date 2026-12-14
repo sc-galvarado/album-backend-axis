@@ -58,22 +58,22 @@ export type AuthSessionData = z.infer<typeof authSessionDataSchema>;
 
 /* ------------------------------- Fase 4: registro del invitado ------------------------------- */
 
-export const IDENTIDAD_MESSAGE = 'Escribí una identidad válida (0000-0000-00000).';
+export const IDENTIDAD_MESSAGE = 'Escribí una identidad válida.';
 export const NAME_MESSAGE = 'Escribí tu nombre.';
 
 /**
- * Identidad de Honduras (13 dígitos, 4-4-5). Acepta los 13 dígitos con o sin guiones en su lugar
- * (y espacios alrededor) y la transforma a la forma con guiones, que es como se guarda y se compara:
- * "0801199704643", "0801-1997-04643" y " 0801-1997-04643 " → "0801-1997-04643".
+ * Identidad: texto libre, sin máscara. Letras (sin tildes), dígitos y guiones, de 1 a 30 caracteres, con al menos una
+ * letra o un dígito. Se guarda como se escribió, sin espacios en los extremos y en mayúsculas. La unicidad se compara
+ * sin guiones ni espacios (ver `identidadKey`).
  */
 export const identidadSchema = z
     .string({ message: IDENTIDAD_MESSAGE })
     .trim()
-    .regex(/^\d{4}-?\d{4}-?\d{5}$/, { message: IDENTIDAD_MESSAGE })
-    .transform((value) => {
-        const digits = value.replaceAll('-', '');
-        return `${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8)}`;
-    });
+    // Una sola regla (un solo error por campo): 1 a 30 caracteres, solo letras, dígitos y guiones, con alguna letra o dígito.
+    .refine((value) => value.length <= 30 && /^[A-Za-z0-9-]+$/.test(value) && /[A-Za-z0-9]/.test(value), {
+        message: IDENTIDAD_MESSAGE
+    })
+    .transform((value) => value.toUpperCase());
 
 /** Nombre de un contacto: sin espacios en los extremos, entre 2 y 100 caracteres. */
 export const contactNameSchema = z
@@ -92,11 +92,11 @@ export const registroBodySchema = z.object(
 );
 export type RegistroBody = z.infer<typeof registroBodySchema>;
 
-/** El participante registrado (un contacto). `identidad` siempre con guiones. */
+/** El participante registrado (un contacto). `identidad` tal como se guardó. */
 export const participanteSchema = z.object({
     id: z.uuid(),
     name: z.string(),
-    identidad: z.string().regex(/^\d{4}-\d{4}-\d{5}$/)
+    identidad: z.string()
 });
 export type Participante = z.infer<typeof participanteSchema>;
 
@@ -223,7 +223,7 @@ export const participanteEventoSchema = z.object({
     persona: z.object({
         id: z.uuid(),
         name: z.string(),
-        identidad: z.string().regex(/^\d{4}-\d{4}-\d{5}$/)
+        identidad: z.string()
     }),
     asistencia: z.enum(['invitado', 'presente']),
     presenteEn: z.iso.datetime().nullable(),

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { identidadKey } from './identidad.js';
 import { logger } from '../../shared/logger.js';
 import { addImportedBatch, EventGoneError } from './event-participant-repository.js';
 import {
@@ -55,6 +56,8 @@ export class ImportInProgressError extends Error {
 
 function rawText(value: string | number | null | undefined): string {
     if (value === null || value === undefined) return '';
+    // Un número entero va con todos sus dígitos (nunca en notación científica).
+    if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value).toString();
     return String(value).trim();
 }
 
@@ -121,7 +124,7 @@ export function createImportManager(options: ImportManagerOptions = {}) {
     }
 
     async function run(record: ImportRecord, filas: ImportarParticipantesBody['filas']): Promise<void> {
-        const seen = new Map<string, number>(); // identidad → fila donde apareció primero
+        const seen = new Map<string, number>(); // clave de la identidad → fila donde apareció primero
         try {
             await yieldToEventLoop();
             for (let offset = 0; offset < filas.length; offset += batchSize) {
@@ -136,7 +139,7 @@ export function createImportManager(options: ImportManagerOptions = {}) {
                         addWarning(record, { fila: row.fila, identidad: rawIdentidad, motivo: checked.motivo });
                         continue;
                     }
-                    const firstRow = seen.get(checked.identidad);
+                    const firstRow = seen.get(identidadKey(checked.identidad));
                     if (firstRow !== undefined) {
                         record.repetidas += 1;
                         addWarning(record, {
@@ -146,7 +149,7 @@ export function createImportManager(options: ImportManagerOptions = {}) {
                         });
                         continue;
                     }
-                    seen.set(checked.identidad, row.fila);
+                    seen.set(identidadKey(checked.identidad), row.fila);
                     toInsert.push({ name: checked.name, identidad: checked.identidad });
                 }
 

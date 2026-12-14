@@ -8,6 +8,7 @@ import { closeDb, db } from '../src/db/client.js';
 import { requireParticipant } from '../src/modules/core/index.js';
 import { env } from '../src/config/env.js';
 import { contacts, deviceSessions } from '../src/modules/core/schema.js';
+import { identidadKey } from '../src/modules/core/identidad.js';
 import {
     identidadSchema,
     participanteMeDataSchema,
@@ -42,6 +43,7 @@ const usedIdentidades = new Set<string>();
 function newDigits(): string {
     let digits = '9';
     for (let i = 0; i < 12; i += 1) digits += String(randomInt(10));
+    usedIdentidades.add(digits);
     usedIdentidades.add(withDashes(digits));
     return digits;
 }
@@ -66,7 +68,7 @@ function registroData(res: Response): RegistroData {
 }
 
 async function findContact(identidad: string) {
-    return db.select().from(contacts).where(eq(contacts.identidad, identidad));
+    return db.select().from(contacts).where(eq(contacts.identidadKey, identidadKey(identidad)));
 }
 
 const notRegistered = {
@@ -84,22 +86,30 @@ afterAll(async () => {
 });
 
 describe('identidadSchema', () => {
-    it('normaliza los 13 dígitos con o sin guiones (y con espacios alrededor) a la forma con guiones', () => {
-        expect(identidadSchema.parse('0801199704643')).toBe('0801-1997-04643');
+    it('guarda lo escrito, sin espacios en los extremos y en mayúsculas', () => {
+        expect(identidadSchema.parse('0801199704643')).toBe('0801199704643');
         expect(identidadSchema.parse('0801-1997-04643')).toBe('0801-1997-04643');
-        expect(identidadSchema.parse(' 0801-1997-04643 ')).toBe('0801-1997-04643');
+        expect(identidadSchema.parse(' 01-2507-2005-00044 ')).toBe('01-2507-2005-00044');
+        expect(identidadSchema.parse('ab-123x')).toBe('AB-123X');
+        expect(identidadSchema.parse('A'.repeat(30))).toBe('A'.repeat(30));
     });
 
     it.each([
-        '080119970464',
-        '08011997046431',
-        '0801-1997-0464A',
-        'abcd-efgh-ijklm',
-        '080-11997-04643',
+        '0801-1997-0464.',
         '0801 1997 04643',
+        'ñandú-1',
+        'AB_123',
+        'A'.repeat(31),
+        '---',
+        '   ',
         ''
     ])('rechaza %j', (value) => {
         expect(identidadSchema.safeParse(value).success).toBe(false);
+    });
+
+    it('la clave ignora guiones, espacios y mayúsculas', () => {
+        expect(identidadKey('0801-1997-04643')).toBe(identidadKey('0801199704643'));
+        expect(identidadKey('ab-12 3')).toBe('AB123');
     });
 });
 
@@ -116,10 +126,10 @@ describe('POST /api/participantes/registro', () => {
             success: true
         });
         const data = registroData(res);
-        expect(data.participante).toMatchObject({ name: 'María López', identidad: withDashes(digits) });
+        expect(data.participante).toMatchObject({ name: 'María López', identidad: digits });
         expect(data.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-        const [contact] = await findContact(withDashes(digits));
+        const [contact] = await findContact(digits);
         expect(contact).toMatchObject({
             id: data.participante.id,
             name: 'María López',
@@ -135,7 +145,7 @@ describe('POST /api/participantes/registro', () => {
         expect(sessions[0]?.tokenHash).not.toBe(data.token);
     });
 
-    it('"0801199704643", "0801-1997-04643" y " 0801-1997-04643 " son el mismo contacto', async () => {
+    it('"0801199704643", "0801-1997-04643" y " 0801-1997-04643 " son el mismo contacto, con la identidad del primer registro', async () => {
         const app = newApp();
         const digits = newDigits();
         const first = await registrar(app, { name: 'Ana', identidad: digits });
@@ -145,7 +155,22 @@ describe('POST /api/participantes/registro', () => {
         expect([first.status, second.status, third.status]).toEqual([201, 200, 200]);
         const ids = [first, second, third].map((res) => registroData(res).participante.id);
         expect(new Set(ids).size).toBe(1);
-        expect(await findContact(withDashes(digits))).toHaveLength(1);
+        expect(registroData(second).participante.identidad).toBe(digits);
+        expect(await findContact(digits)).toHaveLength(1);
+    });
+
+    it('registra una identidad con otro formato (01-2507-2005-00044) y la reconoce sin guiones y en minúsculas', async () => {
+        const app = newApp();
+        const tail = String(randomInt(10000, 99999));
+        const dashed = `01-2507-2005-${tail}`;
+        usedIdentidades.add(dashed);
+        usedIdentidades.add(dashed.replaceAll('-', ''));
+        const first = await registrar(app, { name: 'Otro Documento', identidad: dashed });
+        expect(first.status).toBe(201);
+        expect(registroData(first).participante.identidad).toBe(dashed);
+        const again = await registrar(app, { name: 'Distinto', identidad: ` ${dashed.replaceAll('-', '').toLowerCase()} ` });
+        expect(again.status).toBe(200);
+        expect(registroData(again).participante).toEqual(registroData(first).participante);
     });
 
     it('misma identidad con otro formato y otro nombre: 200, mismo id, nombre original, token nuevo y los dos tokens sirven', async () => {
@@ -181,7 +206,7 @@ describe('POST /api/participantes/registro', () => {
         expect(statuses.filter((status) => status === 201)).toHaveLength(1);
         expect(statuses.filter((status) => status === 200)).toHaveLength(4);
 
-        const rows = await findContact(withDashes(digits));
+        const rows = await findContact(digits);
         expect(rows).toHaveLength(1);
         const ids = new Set(responses.map((res) => registroData(res).participante.id));
         expect([...ids]).toEqual([rows[0]?.id]);
@@ -194,10 +219,10 @@ describe('POST /api/participantes/registro', () => {
 
     describe('400 de validación', () => {
         it.each([
-            ['12 dígitos', '080119970464'],
-            ['14 dígitos', '08011997046431'],
-            ['letras', '0801-1997-0464A'],
-            ['guiones en otro lugar', '080-11997-04643'],
+            ['más de 30 caracteres', '1'.repeat(31)],
+            ['símbolos', '0801-1997-0464.'],
+            ['espacios en el medio', '0801 1997 04643'],
+            ['solo guiones', '---'],
             ['vacía', ''],
             ['no es texto', 801199704643]
         ])('identidad inválida (%s): path identidad', async (_label, identidad) => {
@@ -208,7 +233,7 @@ describe('POST /api/participantes/registro', () => {
                 title: 'Datos inválidos',
                 message: 'Revisa los campos marcados.',
                 success: false,
-                data: [{ path: 'identidad', message: 'Escribí una identidad válida (0000-0000-00000).' }]
+                data: [{ path: 'identidad', message: 'Escribí una identidad válida.' }]
             });
         });
 
@@ -224,11 +249,11 @@ describe('POST /api/participantes/registro', () => {
         });
 
         it('los dos campos mal: un elemento por campo', async () => {
-            const res = await registrar(newApp(), { name: 'M', identidad: '080119970464' });
+            const res = await registrar(newApp(), { name: 'M', identidad: '0801-1997-0464.' });
             expect(res.status).toBe(400);
             expect(bodyOf(res).data).toEqual([
                 { path: 'name', message: 'Escribí tu nombre.' },
-                { path: 'identidad', message: 'Escribí una identidad válida (0000-0000-00000).' }
+                { path: 'identidad', message: 'Escribí una identidad válida.' }
             ]);
         });
 
@@ -241,7 +266,7 @@ describe('POST /api/participantes/registro', () => {
         it('no crea el contacto', async () => {
             const digits = newDigits();
             await registrar(newApp(), { name: 'M', identidad: digits });
-            expect(await findContact(withDashes(digits))).toHaveLength(0);
+            expect(await findContact(digits)).toHaveLength(0);
         });
     });
 
@@ -265,7 +290,7 @@ describe('POST /api/participantes/registro', () => {
             data: null
         });
         expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
-        expect(await findContact(withDashes(digits))).toHaveLength(0);
+        expect(await findContact(digits)).toHaveLength(0);
 
         // Otra app (contador nuevo) no está limitada.
         expect((await registrar(newApp(), { name: 'Límite', identidad: digits })).status).toBe(201);

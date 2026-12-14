@@ -139,7 +139,7 @@ describe('resultados', () => {
             .innerJoin(contacts, eq(contacts.id, eventParticipants.contactId))
             .where(eq(eventParticipants.id, person?.id ?? ''));
         expect(first?.identidad).toBe(row?.identidad);
-        expect(first?.identidad).toMatch(/^\d{4}-\d{4}-\d{5}$/);
+        expect(first?.identidad).toMatch(/^\d{13}$/);
         expect(data.bloques[0]?.ganadores.map((g) => g.orden)).toEqual([1, 2]);
         // Quedan: lo que no se sorteó (Vale 2 del bloque pendiente), sin el premio ya entregado.
         const left = data.sinSortear.reduce((sum, p) => sum + p.cantidad, 0);
