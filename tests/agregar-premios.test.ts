@@ -158,7 +158,7 @@ describe('POST /api/bloques/:bloqueId/lugares', () => {
         const half = await setup([['Premio B', 4]], 'abierto', eventId);
         const b = half.premios[0]?.id ?? '';
         expect((await agregar(half.bloqueId, [{ premioId: b, cantidad: 2 }])).status).toBe(200);
-        expect((await admin.put(`/api/bloques/${half.bloqueId}/uno-a-uno`, { unoAUno: true })).status).toBe(200);
+        expect((await admin.put(`/api/bloques/${half.bloqueId}/modo`, { modo: 'uno-a-uno' })).status).toBe(200);
         expect((await sortear(half.bloqueId)).status).toBe(200);
         const started = await agregar(half.bloqueId, [{ premioId: b, cantidad: 1 }]);
         expect(started.status).toBe(409);
@@ -170,7 +170,7 @@ describe('POST /api/bloques/:bloqueId/lugares', () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 4);
         const { bloqueId, premios } = await setup([['Premio A', 1], ['Premio B', 2]], 'abierto', eventId);
-        expect((await admin.put(`/api/bloques/${bloqueId}/uno-a-uno`, { unoAUno: true })).status).toBe(200);
+        expect((await admin.put(`/api/bloques/${bloqueId}/modo`, { modo: 'uno-a-uno' })).status).toBe(200);
         await agregar(bloqueId, [{ premioId: premios[1]?.id ?? '', cantidad: 2 }]);
         await agregar(bloqueId, [{ premioId: premios[0]?.id ?? '', cantidad: 1 }]);
         const first = bodyOf<{ ganadores: { premio: { nombre: string } }[] }>(await sortear(bloqueId)).data;

@@ -47,7 +47,8 @@ import {
     markBlockDrawn,
     raffleHasWinners,
     prizeHasDrawnSlots,
-    setBlockOneByOne,
+    setBlockDrawMode,
+    insertSlotsInBlock,
     setSlotsBlock,
     slotCountsByPrize,
     updatePrize,
@@ -56,7 +57,7 @@ import {
 } from './repository.js';
 import type { RaffleBlockRow, RafflePrizeRow, RaffleRow, RaffleSlotRow } from './schema.js';
 import { buildCsv } from '../../shared/csv.js';
-import { fotoUrlDe, toBloques, toGanador, toLugar, toPremio, toSorteo } from './serializer.js';
+import { MODE_TO_DB, fotoUrlDe, toBloques, toGanador, toLugar, toModo, toPremio, toSorteo } from './serializer.js';
 import {
     BLOCK_ORDER_MESSAGE,
     BLOCK_STARTED_MESSAGE,
@@ -68,6 +69,14 @@ import {
     PRIZE_ORDER_MESSAGE,
     PRIZE_PHOTO_SIDE,
     type AgregarLugaresBody,
+    type DividirBody,
+    type ErrorImportacion,
+    type ImportarPremiosBody,
+    type ModoBloque,
+    IMPORT_MAX_SLOTS,
+    IMPORT_QUANTITY_MAX,
+    IMPORT_QUANTITY_MESSAGE,
+    PRIZE_NAME_MESSAGE,
     type CrearSorteoBody,
     type DetalleSorteoData,
     type TombolaData,
@@ -82,6 +91,7 @@ import {
     type Sorteo
 } from './validators.js';
 import { validationError } from '../../shared/http/errors.js';
+import { ApiError } from '../../shared/http/api-response.js';
 
 export const raffleNotFound = () =>
     notFound({ title: 'Sorteo no encontrado', message: 'Puede que lo hayan eliminado. Actualizá la lista.' });
@@ -305,6 +315,137 @@ export async function reordenarPremios(raffleId: string, premioIds: string[]): P
     });
 }
 
+/* ------------------------------- Importar premios (feature 5, fase 5) ------------------------------- */
+
+const MAX_IMPORT_ERRORS = 100;
+type CeldaCruda = string | number | null | undefined;
+
+const celdaVacia = (value: CeldaCruda): boolean => value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
+
+/** La cantidad de una fila: entero de 1 a 500, como número o como texto de dígitos. `null` si no vale. */
+function leerCantidad(value: CeldaCruda): number | null {
+    const parsed = typeof value === 'string' ? (/^\d+$/.test(value.trim()) ? Number(value.trim()) : Number.NaN) : value;
+    if (typeof parsed !== 'number' || !Number.isInteger(parsed) || parsed < 1 || parsed > IMPORT_QUANTITY_MAX) return null;
+    return parsed;
+}
+
+/** El nombre del premio: recortado, de 2 a 120 caracteres. `null` si no vale. */
+function leerDescripcion(value: CeldaCruda): string | null {
+    if (value === null || value === undefined) return null;
+    const name = String(value).trim();
+    return name.length >= 2 && name.length <= 120 ? name : null;
+}
+
+/** Misma descripción = mismo premio: sin mayúsculas, sin tildes y sin espacios repetidos. */
+const prizeKey = (name: string): string =>
+    name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+
+type ParsedSheet = { nombre: string; lineas: { name: string; key: string; cantidad: number }[] };
+
+/** Valida todas las filas (no se corta en la primera): `errores` va por hoja y fila, hasta 100; `totalErrores` es el total. */
+function leerHojas(body: ImportarPremiosBody): { hojas: ParsedSheet[]; errores: ErrorImportacion[]; totalErrores: number } {
+    const errores: ErrorImportacion[] = [];
+    let totalErrores = 0;
+    const fail = (hoja: string, fila: number, campo: 'cantidad' | 'descripcion', mensaje: string): void => {
+        totalErrores += 1;
+        if (errores.length < MAX_IMPORT_ERRORS) errores.push({ hoja, fila, campo, mensaje });
+    };
+    const hojas = body.hojas.map((hoja): ParsedSheet => {
+        const lineas: ParsedSheet['lineas'] = [];
+        for (const row of [...hoja.filas].sort((a, b) => a.fila - b.fila)) {
+            if (celdaVacia(row.cantidad) && celdaVacia(row.descripcion)) continue;
+            const cantidad = leerCantidad(row.cantidad);
+            const name = leerDescripcion(row.descripcion);
+            if (cantidad === null) fail(hoja.nombre, row.fila, 'cantidad', IMPORT_QUANTITY_MESSAGE);
+            if (name === null) fail(hoja.nombre, row.fila, 'descripcion', PRIZE_NAME_MESSAGE);
+            if (cantidad !== null && name !== null) lineas.push({ name, key: prizeKey(name), cantidad });
+        }
+        return { nombre: hoja.nombre, lineas };
+    });
+    return { hojas, errores, totalErrores };
+}
+
+/**
+ * Carga inicial de un sorteo sin premios desde las filas crudas de un Excel: una hoja por bloque (en orden, modo
+ * `completo`) y un premio por descripción distinta (cantidad = suma de todas las hojas). Todo o nada.
+ */
+export async function importarPremios(
+    raffleId: string,
+    body: ImportarPremiosBody
+): Promise<{ detalle: DetalleSorteoData; total: number; bloques: number; warnings: string[] }> {
+    const summary = await withRaffle(raffleId, {}, async (tx) => {
+        if ((await listPrizes(raffleId, tx)).length > 0) {
+            throw conflict({
+                title: 'El sorteo ya tiene premios',
+                message: 'La importación es para cargar los premios de un sorteo vacío.'
+            });
+        }
+        const { hojas, errores, totalErrores } = leerHojas(body);
+        if (totalErrores > 0) {
+            throw new ApiError({
+                statusCode: 400,
+                title: 'Revisá el archivo',
+                message: 'El archivo tiene filas con errores. No se importó nada.',
+                data: { errores, totalErrores }
+            });
+        }
+        const withRows = hojas.filter((hoja) => hoja.lineas.length > 0);
+        if (withRows.length === 0) {
+            throw new ApiError({
+                statusCode: 400,
+                title: 'Revisá el archivo',
+                message: 'El archivo no tiene premios.'
+            });
+        }
+        const suma = withRows.reduce((sum, hoja) => hoja.lineas.reduce((n, line) => n + line.cantidad, sum), 0);
+        if (suma > IMPORT_MAX_SLOTS) {
+            throw new ApiError({
+                statusCode: 400,
+                title: 'Revisá el archivo',
+                message: `El archivo suma ${suma} premios y el máximo es 10.000.`
+            });
+        }
+        const warnings = hojas
+            .filter((hoja) => hoja.lineas.length === 0)
+            .map((hoja) => `La hoja "${hoja.nombre}" no tiene premios y se salteó.`);
+
+        // El inventario: un premio por descripción, en el orden de la primera aparición.
+        const inventory = new Map<string, { name: string; cantidad: number }>();
+        for (const hoja of withRows) {
+            for (const line of hoja.lineas) {
+                const known = inventory.get(line.key);
+                if (known === undefined) inventory.set(line.key, { name: line.name, cantidad: line.cantidad });
+                else known.cantidad += line.cantidad;
+            }
+        }
+        const prizeIds = new Map<string, string>();
+        for (const [key, item] of inventory) {
+            const prize = await insertPrize(tx, { raffleId, name: item.name, quantity: item.cantidad });
+            prizeIds.set(key, prize.id);
+        }
+        // Un bloque por hoja; sus lugares nacen asignados (el orden dentro del bloque lo da la posición del premio).
+        let total = 0;
+        for (const [index, hoja] of withRows.entries()) {
+            const block = await insertBlock(tx, raffleId, index + 1);
+            const perPrize = new Map<string, number>();
+            for (const line of hoja.lineas) perPrize.set(line.key, (perPrize.get(line.key) ?? 0) + line.cantidad);
+            for (const [key, cantidad] of perPrize) {
+                const prizeId = prizeIds.get(key);
+                if (prizeId === undefined) throw new Error('Falta el premio importado');
+                await insertSlotsInBlock(tx, raffleId, prizeId, block.id, cantidad);
+                total += cantidad;
+            }
+        }
+        return { total, bloques: withRows.length, warnings };
+    });
+    return { ...summary, detalle: await detalleSorteo(raffleId) };
+}
+
 /* ------------------------------- Foto del premio ------------------------------- */
 
 /** Ruta relativa de la foto de un premio: lleva una versión al azar para romper la caché al reemplazarla. */
@@ -372,10 +513,12 @@ const isLocked = (block: RaffleBlockRow, withWinners: Set<string>): boolean =>
 const lockedError = (block: RaffleBlockRow) => (block.status === 'sorteado' ? blockDrawn() : blockStarted());
 
 /**
- * Reparte todos los lugares que no están en un bloque sorteado en bloques pendientes nuevos de `tamano` lugares
- * (los pendientes anteriores se borran), después de los bloqueados (sorteados o con ganadores). Responde con el detalle del sorteo.
+ * Reparte en cascada todos los lugares que no están en un bloque bloqueado (sorteado o con ganadores). Los bloques
+ * pendientes sin ganadores se borran. Cada escalón, en orden, arma bloques de `tamano` lugares con su modo mientras
+ * queden al menos `tamano`; con lo que sobra se arma un bloque más con el modo de `sobrantes`. Los bloques nuevos van
+ * después de los bloqueados. Responde con el detalle del sorteo.
  */
-export async function dividirBloques(raffleId: string, tamano: number): Promise<DetalleSorteoData> {
+export async function dividirBloques(raffleId: string, body: DividirBody): Promise<DetalleSorteoData> {
     await withRaffle(raffleId, {}, async (tx) => {
         const blocks = await listBlocks(raffleId, tx);
         const withWinners = await blockIdsWithWinners(raffleId, tx);
@@ -392,15 +535,21 @@ export async function dividirBloques(raffleId: string, tamano: number): Promise<
             });
         }
         let position = kept.reduce((max, block) => Math.max(max, block.position), 0);
-        for (let start = 0; start < free.length; start += tamano) {
+        let cursor = 0;
+        const fill = async (size: number, modo: ModoBloque): Promise<void> => {
             position += 1;
-            const block = await insertBlock(tx, raffleId, position);
+            const block = await insertBlock(tx, raffleId, position, MODE_TO_DB[modo]);
             await setSlotsBlock(
                 tx,
-                free.slice(start, start + tamano).map((slot) => slot.id),
+                free.slice(cursor, cursor + size).map((slot) => slot.id),
                 block.id
             );
+            cursor += size;
+        };
+        for (const step of body.escalones) {
+            while (free.length - cursor >= step.tamano) await fill(step.tamano, step.modo);
         }
+        if (cursor < free.length) await fill(free.length - cursor, body.sobrantes);
     });
     return detalleSorteo(raffleId);
 }
@@ -540,10 +689,10 @@ export async function eliminarLugar(lugarId: string): Promise<DetalleSorteoData>
 }
 
 /**
- * Prende o apaga el 1 a 1 de un bloque. 409 si el sorteo está cerrado o el bloque ya tiene ganadores. Toma el candado
+ * Cambia el modo de sorteo de un bloque. 409 si el sorteo está cerrado o el bloque ya tiene ganadores. Toma el candado
  * del bloque (después del del sorteo, como el sorteo) para no cruzarse con una tirada.
  */
-export async function cambiarUnoAUno(bloqueId: string, unoAUno: boolean): Promise<DetalleSorteoData> {
+export async function cambiarModo(bloqueId: string, modo: ModoBloque): Promise<DetalleSorteoData> {
     const first = await findBlock(bloqueId);
     if (first === null) throw blockNotFound();
     await withRaffle(first.raffleId, {}, async (tx) => {
@@ -552,7 +701,7 @@ export async function cambiarUnoAUno(bloqueId: string, unoAUno: boolean): Promis
         if (block.status === 'sorteado' || (await blockIdsWithWinners(first.raffleId, tx)).has(bloqueId)) {
             throw blockStarted();
         }
-        if (block.oneByOne !== unoAUno) await setBlockOneByOne(tx, bloqueId, unoAUno);
+        if (block.drawMode !== MODE_TO_DB[modo]) await setBlockDrawMode(tx, bloqueId, MODE_TO_DB[modo]);
     });
     return detalleSorteo(first.raffleId);
 }
@@ -613,7 +762,8 @@ export async function sortearBloque(bloqueId: string): Promise<SortearData> {
         if (slots.length === 0) {
             throw conflict({ title: 'El bloque está vacío', message: 'Agregá lugares al bloque antes de sortearlo.' });
         }
-        if (block.oneByOne) return sortearUnoAUno(tx, raffle, block, slots);
+        if (block.drawMode === 'uno_a_uno') return sortearUnoAUno(tx, raffle, block, slots);
+        if (block.drawMode === 'cinco_a_cinco') return sortearCincoACinco(tx, raffle, block, slots);
         const eligible = await listElegibles(raffle.eventId, tx);
         if (eligible.length < slots.length) {
             throw conflict({
@@ -717,6 +867,76 @@ async function sortearUnoAUno(
     };
 }
 
+/** Los lugares que saca cada tirada de un bloque 5 a 5. */
+const TANDA_CINCO = 5;
+
+/**
+ * Una tirada de un bloque 5 a 5: toma los siguientes (hasta 5) lugares sin ganador del bloque, en el orden del
+ * inventario, elige ese mismo número de elegibles distintos y reparte los lugares al azar entre ellos. Corre dentro de
+ * la transacción de `sortearBloque` (con el evento, el sorteo y el bloque bloqueados).
+ */
+async function sortearCincoACinco(
+    tx: Tx,
+    raffle: RaffleRow,
+    block: RaffleBlockRow,
+    slots: RaffleSlotRow[]
+): Promise<SortearData> {
+    const won = new Set((await listBlockWinners(tx, block.id)).map((winner) => winner.slotId));
+    const remaining = slots.filter((slot) => !won.has(slot.id));
+    if (remaining.length === 0) throw blockDrawn();
+    const batch = remaining.slice(0, TANDA_CINCO);
+    const eligible = await listElegibles(raffle.eventId, tx);
+    if (eligible.length < batch.length) {
+        throw conflict({
+            title: 'Faltan participantes',
+            message: `Hay ${batch.length} premios y solo ${eligible.length} participantes elegibles.`,
+            data: { premios: batch.length, elegibles: eligible.length }
+        });
+    }
+    const chosen = pickDistinct(eligible, batch.length);
+    const mixed = shuffle(batch);
+    const drawnAt = new Date();
+    const assignments = chosen.map((person, index) => {
+        const slot = mixed[index];
+        if (slot === undefined) throw new Error('Faltan lugares para repartir');
+        return { person, slot, orden: won.size + index + 1 };
+    });
+    await insertWinners(
+        tx,
+        assignments.map(({ person, slot, orden }) => ({
+            raffleId: raffle.id,
+            blockId: block.id,
+            slotId: slot.id,
+            prizeId: slot.prizeId,
+            eventId: raffle.eventId,
+            eventParticipantId: person.eventParticipantId,
+            drawOrder: orden,
+            drawnAt
+        }))
+    );
+    const terminado = remaining.length === batch.length;
+    if (terminado) await markBlockDrawn(tx, block.id, drawnAt);
+
+    const prizes = new Map((await listPrizes(raffle.id, tx)).map((prize) => [prize.id, prize]));
+    const blocks = await listBlocks(raffle.id, tx);
+    const ganadores = assignments.map(({ person, slot, orden }) => {
+        const prize = prizes.get(slot.prizeId);
+        if (prize === undefined) throw new Error('El premio del lugar sorteado no existe');
+        return toGanador(orden, person, prize);
+    });
+    return {
+        bloque: {
+            id: block.id,
+            numero: blocks.findIndex((row) => row.id === block.id) + 1,
+            sorteadoEn: drawnAt.toISOString()
+        },
+        ganadores,
+        elegibles: eligible.length - chosen.length,
+        terminado,
+        restantes: remaining.length - batch.length
+    };
+}
+
 /** Lo que necesita la tómbola de un sorteo (funciona en cualquier estado). */
 export async function datosDeTombola(raffleId: string): Promise<TombolaData> {
     const raffle = await findRaffle(raffleId);
@@ -738,7 +958,19 @@ export async function datosDeTombola(raffleId: string): Promise<TombolaData> {
         const blockSlots = slots.filter((slot) => slot.blockId === block.id);
         for (const slot of blockSlots) grouped.set(slot.prizeId, (grouped.get(slot.prizeId) ?? 0) + 1);
         const nextSlot =
-            block.oneByOne && block.status === 'pendiente' ? blockSlots.find((slot) => !wonSlots.has(slot.id)) : undefined;
+            block.drawMode === 'uno_a_uno' && block.status === 'pendiente'
+                ? blockSlots.find((slot) => !wonSlots.has(slot.id))
+                : undefined;
+        const wonInBlock = blockSlots.filter((slot) => wonSlots.has(slot.id)).length;
+        const lugaresSinGanador = blockSlots.length - wonInBlock;
+        const siguienteTirada =
+            block.drawMode === 'cinco_a_cinco' && block.status === 'pendiente' && lugaresSinGanador > 0
+                ? {
+                      numero: Math.floor(wonInBlock / TANDA_CINCO) + 1,
+                      total: Math.ceil(blockSlots.length / TANDA_CINCO),
+                      cantidad: Math.min(TANDA_CINCO, lugaresSinGanador)
+                  }
+                : null;
         const nextPrize = nextSlot === undefined ? undefined : prizeById.get(nextSlot.prizeId);
         return {
             id: block.id,
@@ -751,7 +983,8 @@ export async function datosDeTombola(raffleId: string): Promise<TombolaData> {
                 return prize === undefined ? [] : [{ premioId, nombre: prize.name, fotoUrl: fotoUrlDe(prize), cantidad }];
             }),
             ganadores: byBlock.get(block.id) ?? [],
-            unoAUno: block.oneByOne,
+            modo: toModo(block),
+            siguienteTirada,
             siguientePremio:
                 nextSlot === undefined || nextPrize === undefined
                     ? null
@@ -781,7 +1014,7 @@ export async function datosDeTombola(raffleId: string): Promise<TombolaData> {
 }
 
 /**
- * Repite el sorteo de un bloque (también uno 1 a 1 a medias): borra sus ganadores (sin registro) y lo deja pendiente. Mismos bloqueos y en el mismo
+ * Repite el sorteo de un bloque (también uno a medias): borra sus ganadores (sin registro) y lo deja pendiente. Mismos bloqueos y en el mismo
  * orden que el sorteo (evento, sorteo, bloque), así un `anular` y un `sortear` del mismo bloque se serializan.
  */
 export async function anularSorteo(bloqueId: string): Promise<AnularData> {
@@ -812,7 +1045,7 @@ export async function anularSorteo(bloqueId: string): Promise<AnularData> {
 
 /* ------------------------------- Resultados ------------------------------- */
 
-/** Los resultados del sorteo: los bloques sorteados (y los 1 a 1 a medias) con sus ganadores (con identidad) y lo que queda sin sortear. */
+/** Los resultados del sorteo: los bloques sorteados (y los a medias) con sus ganadores (con identidad) y lo que queda sin sortear. */
 export async function resultadosDeSorteo(raffleId: string): Promise<ResultadosData> {
     return (await cargarResultados(raffleId)).data;
 }

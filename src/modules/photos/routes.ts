@@ -40,6 +40,7 @@ import {
     nombreDeDescarga,
     photoNotFound,
     presentacionAdmin,
+    rankingFotos,
     presentacionParticipante,
     subirFoto
 } from './service.js';
@@ -65,7 +66,8 @@ import {
     type ListarFotosAdminData,
     type FotoData,
     type ListarFotosData,
-    type PresentacionData
+    type PresentacionData,
+    type RankingFotosData
 } from './validators.js';
 
 /** Subidas permitidas por teléfono (por el hash del token, no por IP) dentro de la ventana. */
@@ -446,6 +448,25 @@ export function createPhotosRouter(): Router {
                 req.params.eventoId,
                 fromHeader ?? parsedQuery(req, albumStreamQuerySchema).desde,
                 'admin'
+            );
+        }
+    );
+
+    /** GET /api/eventos/:eventoId/fotos/ranking — el top 10 por fotos visibles. */
+    router.get(
+        '/eventos/:eventoId/fotos/ranking',
+        requireAdmin,
+        validate({ params: eventoFotosParamsSchema }),
+        async (req, res) => {
+            const data = await rankingFotos(req.params.eventoId);
+            send(
+                res,
+                new ApiResponse<RankingFotosData>({
+                    statusCode: 200,
+                    title: 'Ranking de fotos',
+                    message: 'Los que más fotos subieron.',
+                    data
+                })
             );
         }
     );

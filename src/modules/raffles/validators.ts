@@ -106,14 +106,32 @@ const ADD_SLOTS_MESSAGE = 'Elegí de 1 a 100 premios distintos, con una cantidad
 export const bloqueParamsSchema = z.object({ bloqueId: z.uuid({ message: 'El id del bloque no es válido.' }) });
 export const lugarParamsSchema = z.object({ lugarId: z.uuid({ message: 'El id del lugar no es válido.' }) });
 
-/** Body de POST /api/sorteos/:sorteoId/bloques/dividir */
+/** Cómo se sortea un bloque (feature 5, fase 5). En la base: `completo`, `uno_a_uno` y `cinco_a_cinco`. */
+export const MODOS_BLOQUE = ['completo', 'uno-a-uno', 'cinco-a-cinco'] as const;
+export type ModoBloque = (typeof MODOS_BLOQUE)[number];
+export const BLOCK_MODE_MESSAGE = 'Elegí cómo se sortea el bloque.';
+export const BLOCK_STEPS_MESSAGE = 'Armá de 1 a 5 escalones.';
+const modoSchema = z.enum(MODOS_BLOQUE, { message: BLOCK_MODE_MESSAGE });
+
+/** Body de POST /api/sorteos/:sorteoId/bloques/dividir: escalones en orden y el modo de los sobrantes. */
 export const dividirBodySchema = z.object({
-    tamano: z
-        .number({ message: BLOCK_SIZE_MESSAGE })
-        .int({ message: BLOCK_SIZE_MESSAGE })
-        .min(1, { message: BLOCK_SIZE_MESSAGE })
-        .max(100, { message: BLOCK_SIZE_MESSAGE })
+    escalones: z
+        .array(
+            z.object({
+                tamano: z
+                    .number({ message: BLOCK_SIZE_MESSAGE })
+                    .int({ message: BLOCK_SIZE_MESSAGE })
+                    .min(1, { message: BLOCK_SIZE_MESSAGE })
+                    .max(100, { message: BLOCK_SIZE_MESSAGE }),
+                modo: modoSchema
+            }),
+            { message: BLOCK_STEPS_MESSAGE }
+        )
+        .min(1, { message: BLOCK_STEPS_MESSAGE })
+        .max(5, { message: BLOCK_STEPS_MESSAGE }),
+    sobrantes: modoSchema
 });
+export type DividirBody = z.output<typeof dividirBodySchema>;
 
 /** Body de PUT /api/sorteos/:sorteoId/bloques/orden (exactamente los bloques pendientes; van después de los sorteados). */
 export const ordenBloquesBodySchema = z.object({
@@ -199,7 +217,7 @@ export const bloqueSchema = z.object({
     lugares: z.array(lugarSchema),
     siguiente: z.boolean(),
     ganadores: z.array(ganadorSchema),
-    unoAUno: z.boolean()
+    modo: modoSchema
 });
 export type Bloque = z.infer<typeof bloqueSchema>;
 
@@ -237,9 +255,9 @@ export const sortearDataSchema = z.object({
     bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1), sorteadoEn: z.iso.datetime() }),
     ganadores: z.array(ganadorSchema),
     elegibles: z.number().int().min(0),
-    /** Solo en un bloque 1 a 1: ¿con esta tirada se sorteó el último lugar? */
+    /** Solo en un bloque 1 a 1 o 5 a 5: ¿con esta tirada se sorteó el último lugar? */
     terminado: z.boolean().optional(),
-    /** Solo en un bloque 1 a 1: los lugares que quedan por sortear. */
+    /** Solo en un bloque 1 a 1 o 5 a 5: los lugares que quedan por sortear. */
     restantes: z.number().int().min(0).optional()
 });
 export type SortearData = z.infer<typeof sortearDataSchema>;
@@ -260,6 +278,13 @@ export const siguientePremioSchema = z.object({
     total: z.number().int().min(1)
 });
 
+/** La tirada que sigue de un bloque 5 a 5 que no terminó: `numero` de 1 a `total`, `cantidad` de ganadores que saca. */
+export const siguienteTiradaSchema = z.object({
+    numero: z.number().int().min(1),
+    total: z.number().int().min(1),
+    cantidad: z.number().int().min(1).max(5)
+});
+
 export const bloqueTombolaSchema = z.object({
     id: z.uuid(),
     numero: z.number().int().min(1),
@@ -268,8 +293,9 @@ export const bloqueTombolaSchema = z.object({
     siguiente: z.boolean(),
     premios: z.array(premioDeBloqueSchema),
     ganadores: z.array(ganadorSchema),
-    unoAUno: z.boolean(),
-    siguientePremio: siguientePremioSchema.nullable()
+    modo: modoSchema,
+    siguientePremio: siguientePremioSchema.nullable(),
+    siguienteTirada: siguienteTiradaSchema.nullable()
 });
 
 /** `data` de GET /api/sorteos/:sorteoId/tombola */
@@ -359,7 +385,63 @@ export type GanadoresEventoData = z.infer<typeof ganadoresEventoDataSchema>;
 export const BLOCK_STARTED_TITLE = 'El bloque ya empezó a sortearse';
 export const BLOCK_STARTED_MESSAGE = 'El bloque ya empezó a sortearse.';
 
-/** Body de PUT /api/bloques/:bloqueId/uno-a-uno */
-export const unoAUnoBodySchema = z.object({
-    unoAUno: z.boolean({ message: 'Indicá si el bloque se sortea 1 a 1.' })
+/** Body de PUT /api/bloques/:bloqueId/modo (feature 5, fase 5; reemplaza a `/uno-a-uno`). */
+export const modoBodySchema = z.object({ modo: modoSchema });
+
+/* ------------------------------- Feature 5, fase 5: importar premios ------------------------------- */
+
+export const IMPORT_PRIZES_MESSAGE = 'Enviá las hojas del archivo con sus filas.';
+export const IMPORT_MAX_SHEETS = 200;
+export const IMPORT_MAX_ROWS_PER_SHEET = 2000;
+export const IMPORT_MAX_ROWS = 20000;
+/** Tope de lugares (la suma de todas las cantidades) de una importación. */
+export const IMPORT_MAX_SLOTS = 10000;
+export const IMPORT_QUANTITY_MESSAGE = 'La cantidad tiene que ser un número entero entre 1 y 500.';
+export const IMPORT_QUANTITY_MAX = 500;
+
+/** Una celda cruda del Excel: la validación de cada valor es del servicio (`campo`: `cantidad` o `descripcion`). */
+const celdaSchema = z.union([z.string(), z.number(), z.null()]).optional();
+const textoSchema = (max: number) => z.string({ message: IMPORT_PRIZES_MESSAGE }).trim().min(1, { message: IMPORT_PRIZES_MESSAGE }).max(max, { message: IMPORT_PRIZES_MESSAGE });
+
+/** Body de POST /api/sorteos/:sorteoId/premios/importar (hasta 5 MB de JSON). */
+export const importarPremiosBodySchema = z
+    .object(
+        {
+            archivo: textoSchema(255),
+            hojas: z
+                .array(
+                    z.object({
+                        nombre: textoSchema(255),
+                        filas: z
+                            .array(
+                                z.object({
+                                    /** Número de fila en la hoja (el encabezado es la fila 1). */
+                                    fila: z.number().int().min(1),
+                                    cantidad: celdaSchema,
+                                    descripcion: celdaSchema
+                                }),
+                                { message: IMPORT_PRIZES_MESSAGE }
+                            )
+                            .max(IMPORT_MAX_ROWS_PER_SHEET, { message: IMPORT_PRIZES_MESSAGE })
+                    }),
+                    { message: IMPORT_PRIZES_MESSAGE }
+                )
+                .min(1, { message: IMPORT_PRIZES_MESSAGE })
+                .max(IMPORT_MAX_SHEETS, { message: IMPORT_PRIZES_MESSAGE })
+        },
+        { message: IMPORT_PRIZES_MESSAGE }
+    )
+    .refine((body) => body.hojas.reduce((sum, hoja) => sum + hoja.filas.length, 0) <= IMPORT_MAX_ROWS, {
+        message: 'Podés importar hasta 20.000 filas por vez.',
+        path: ['hojas']
+    });
+export type ImportarPremiosBody = z.output<typeof importarPremiosBodySchema>;
+
+/** Una fila con problemas: `hoja` es el nombre de la hoja, `fila` el número de fila y `campo` es `cantidad` o `descripcion`. */
+export const errorImportacionSchema = z.object({
+    hoja: z.string(),
+    fila: z.number().int().min(1),
+    campo: z.enum(['cantidad', 'descripcion']),
+    mensaje: z.string()
 });
+export type ErrorImportacion = z.infer<typeof errorImportacionSchema>;

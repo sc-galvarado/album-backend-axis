@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juegos para el sorteo 5 a 5</title>
+<style>
+  :root {
+    --uno-blanco: #ffffff;
+    --uno-amarillo: #ffd100;
+    --uno-azul-uno: #002e6d;
+    --uno-azul-medio: #005895;
+    --uno-hielo: #e2eaf2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: Univers, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    background: var(--uno-azul-uno);
+    color: var(--uno-blanco);
+    padding: 48px 24px;
+  }
+  main { max-width: 880px; margin: 0 auto; }
+  .eyebrow { color: var(--uno-amarillo); letter-spacing: .3em; text-transform: uppercase; font-weight: 700; font-size: 13px; }
+  h1 { font-size: 40px; margin: 8px 0 12px; }
+  p.lead { color: var(--uno-hielo); line-height: 1.5; margin: 0 0 32px; max-width: 640px; }
+  ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+  a {
+    display: block;
+    padding: 20px 24px;
+    border-radius: 14px;
+    border: 2px solid var(--uno-azul-medio);
+    background: var(--uno-azul-medio);
+    color: var(--uno-blanco);
+    text-decoration: none;
+    transition: border-color .15s, transform .15s;
+  }
+  a:hover, a:focus-visible { border-color: var(--uno-amarillo); transform: translateY(-2px); outline: none; }
+  a strong { display: block; font-size: 22px; margin-bottom: 4px; }
+  a span { color: var(--uno-hielo); font-size: 15px; line-height: 1.4; }
+  .note { margin-top: 32px; color: var(--uno-hielo); font-size: 14px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Tómbola · Bloque 5 a 5</div>
+  <h1>Juegos para el sorteo 5 a 5</h1>
+  <p class="lead">Cada tirada saca 5 ganadores para los 5 premios siguientes del bloque, y los premios se reparten al azar entre ellos. Son prototipos con datos de ejemplo: se sortea con el botón o con <kbd>Espacio</kbd>.</p>
+  <ul>
+    <li><a href="cartas.html"><strong>5 cartas que se dan vuelta</strong><span>Cinco cartas boca abajo se barajan y se voltean de a una, cada una con su ganador y su premio.</span></a></li>
+    <li><a href="nombres.html"><strong>Nombres barajándose</strong><span>Cinco casillas donde pasan nombres a toda velocidad y frenan de a una, de izquierda a derecha.</span></a></li>
+    <li><a href="rodillos.html"><strong>5 rodillos juntos</strong><span>Cinco filas del rodillo de dígitos del 1 a 1 que giran a la vez y frenan de arriba a abajo.</span></a></li>
+    <li><a href="ruleta.html"><strong>Ruleta</strong><span>Una rueda con los boletos que gira y frena 5 veces.</span></a></li>
+    <li><a href="plinko.html"><strong>Plinko</strong><span>Cinco bolas caen rebotando por una tabla de clavos y cada una cae en su ganador.</span></a></li>
+  </ul>
+  <p class="note">El bombo con bolas del sorteo completo ya existe en la tómbola y también sirve para el 5 a 5.</p>
+</main>
+</body>
+</html>

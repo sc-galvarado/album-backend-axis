@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5 a 5 · Nombres barajándose</title>
+<style>
+:root{
+  --uno-blanco:#ffffff; --uno-noche:#101820; --uno-amarillo:#ffd100; --uno-azul-uno:#002e6d;
+  --uno-azul-medio:#005895; --uno-azul-acento:#0087cc; --uno-hielo:#e2eaf2; --uno-gris-uno:#bdc5ca;
+  --card-h:600px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--uno-noche);font-family:Univers,'Helvetica Neue',Helvetica,Arial,sans-serif;color:var(--uno-blanco)}
+#stage{
+  position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
+  background:
+    radial-gradient(ellipse 1200px 700px at 50% 38%, color-mix(in srgb,var(--uno-azul-medio) 55%,transparent), transparent 70%),
+    linear-gradient(180deg,var(--uno-azul-uno),color-mix(in srgb,var(--uno-azul-uno) 70%,var(--uno-noche)));
+}
+header{position:absolute;left:80px;right:80px;top:44px;display:flex;justify-content:space-between;align-items:flex-end}
+.kicker{font-size:22px;letter-spacing:.32em;text-transform:uppercase;color:var(--uno-amarillo);font-weight:600}
+h1{font-size:64px;font-weight:800;line-height:1.1;margin-top:6px}
+#round{font-size:34px;font-weight:600;color:var(--uno-hielo)}
+#prizes{position:absolute;left:80px;right:80px;top:162px;display:flex;gap:14px}
+.ptag{flex:1;padding:12px 16px;border:2px solid color-mix(in srgb,var(--uno-hielo) 35%,transparent);border-radius:14px;font-size:21px;color:var(--uno-hielo);
+  background:color-mix(in srgb,var(--uno-noche) 25%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:all .5s}
+.ptag b{color:var(--uno-amarillo);margin-right:8px}
+.ptag.done{opacity:.4;border-color:var(--uno-amarillo);text-decoration:line-through}
+#main{position:absolute;left:80px;right:80px;top:236px;height:var(--card-h);display:flex}
+#game{flex:1;display:flex;gap:24px;min-width:0;transition:flex .7s ease}
+#winners{width:0;opacity:0;margin-left:0;overflow:hidden;transition:width .7s ease,opacity .7s ease,margin .7s ease}
+#winners.show{width:480px;opacity:1;margin-left:32px}
+.wbox{width:480px;height:100%;border-radius:24px;padding:28px 28px;background:color-mix(in srgb,var(--uno-noche) 38%,transparent);
+  border:2px solid color-mix(in srgb,var(--uno-amarillo) 60%,transparent);box-shadow:0 20px 50px color-mix(in srgb,var(--uno-noche) 45%,transparent)}
+.wbox h2{font-size:24px;letter-spacing:.28em;text-transform:uppercase;color:var(--uno-amarillo);margin-bottom:18px}
+.wi{padding:14px 0;border-top:1px solid color-mix(in srgb,var(--uno-hielo) 22%,transparent);animation:wIn .6s cubic-bezier(.2,.9,.3,1.2) both}
+.wi .n{font-size:30px;font-weight:700}
+.wi .p{font-size:22px;color:var(--uno-amarillo);margin-top:4px}
+@keyframes wIn{from{opacity:0;transform:translateX(60px)}to{opacity:1;transform:none}}
+.card{position:relative;flex:1;min-width:0;height:100%;border-radius:26px;overflow:hidden;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--uno-noche) 45%,var(--uno-azul-uno)),color-mix(in srgb,var(--uno-noche) 25%,var(--uno-azul-uno)));
+  border:4px solid color-mix(in srgb,var(--uno-hielo) 28%,transparent);
+  box-shadow:0 24px 60px color-mix(in srgb,var(--uno-noche) 50%,transparent), inset 0 0 40px color-mix(in srgb,var(--uno-noche) 40%,transparent);
+  transition:border-color .4s,box-shadow .4s}
+.card.spin{border-color:var(--uno-azul-acento);box-shadow:0 0 50px color-mix(in srgb,var(--uno-azul-acento) 55%,transparent),0 24px 60px color-mix(in srgb,var(--uno-noche) 50%,transparent),inset 0 0 40px color-mix(in srgb,var(--uno-noche) 40%,transparent)}
+.card.rev{border-color:var(--uno-amarillo);box-shadow:0 0 60px color-mix(in srgb,var(--uno-amarillo) 45%,transparent),0 24px 60px color-mix(in srgb,var(--uno-noche) 50%,transparent)}
+.idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:opacity .3s}
+.idle .q{font-size:170px;font-weight:800;color:color-mix(in srgb,var(--uno-hielo) 30%,transparent);line-height:1}
+.idle .l{font-size:22px;letter-spacing:.3em;text-transform:uppercase;color:var(--uno-gris-uno)}
+.reel{position:absolute;inset:0;opacity:0;transition:opacity .35s;
+  -webkit-mask-image:linear-gradient(180deg,transparent,var(--uno-noche) 22%,var(--uno-noche) 78%,transparent);mask-image:linear-gradient(180deg,transparent,var(--uno-noche) 22%,var(--uno-noche) 78%,transparent)}
+.card.spin .reel,.card.stopping .reel{opacity:1}
+.card.spin .idle,.card.stopping .idle,.card.rev .idle{opacity:0}
+.card.rev .reel{opacity:0}
+.ri{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 14px;will-change:transform}
+.ri .t{font-size:56px;font-weight:800;color:var(--uno-amarillo);line-height:1}
+.ri .nm{font-size:28px;font-weight:600;margin-top:8px;line-height:1.1}
+.card::after{content:"";position:absolute;left:0;right:0;top:50%;height:150px;transform:translateY(-50%);pointer-events:none;
+  border-top:2px solid color-mix(in srgb,var(--uno-hielo) 22%,transparent);border-bottom:2px solid color-mix(in srgb,var(--uno-hielo) 22%,transparent);transition:opacity .3s}
+.card.rev::after{opacity:0}
+.reveal{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 16px;gap:10px;opacity:0;pointer-events:none}
+.card.rev .reveal{opacity:1;animation:rIn .5s ease both}
+@keyframes rIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.reveal .lbl{font-size:20px;letter-spacing:.3em;text-transform:uppercase;color:var(--uno-gris-uno)}
+.reveal .tk{font-size:118px;font-weight:800;line-height:1;color:var(--uno-amarillo);text-shadow:0 8px 30px color-mix(in srgb,var(--uno-noche) 50%,transparent)}
+.reveal .nm{font-size:34px;font-weight:700;line-height:1.12;margin-top:6px}
+.reveal .pz{margin-top:22px;background:var(--uno-amarillo);color:var(--uno-azul-uno);font-weight:800;font-size:25px;line-height:1.15;padding:14px 20px;border-radius:18px;
+  box-shadow:0 10px 26px color-mix(in srgb,var(--uno-noche) 45%,transparent);opacity:0}
+.card.rev .reveal .pz{animation:pop .6s .3s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{opacity:0;transform:translateY(24px) scale(.6)}to{opacity:1;transform:none}}
+#bar{position:absolute;left:0;right:0;top:880px;height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+#banner{font-size:34px;font-weight:700;color:var(--uno-amarillo);letter-spacing:.2em;text-transform:uppercase;height:42px;opacity:0;transition:opacity .5s}
+#banner.on{opacity:1}
+#btn{font-family:inherit;font-size:48px;font-weight:800;letter-spacing:.06em;background:var(--uno-amarillo);color:var(--uno-azul-uno);border:0;border-radius:999px;
+  padding:26px 96px;cursor:pointer;box-shadow:0 16px 40px color-mix(in srgb,var(--uno-noche) 50%,transparent);transition:transform .15s,opacity .3s,box-shadow .3s}
+#btn:hover:not(:disabled){transform:scale(1.04)}
+#btn:disabled{opacity:.45;cursor:default}
+#foot{position:absolute;left:28px;bottom:16px;font-size:14px;color:var(--uno-hielo);opacity:.35}
+#fx{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <header>
+    <div><div class="kicker">Sorteo de fin de año 2026</div><h1>Bloque 3 · 5 a 5</h1></div>
+    <div id="round"></div>
+  </header>
+  <div id="prizes"></div>
+  <div id="main">
+    <div id="game"></div>
+    <aside id="winners"><div class="wbox"><h2>Ganadores</h2><div id="wlist"></div></div></aside>
+  </div>
+  <div id="bar"><div id="banner">Bloque terminado</div><button id="btn">SORTEAR 5</button></div>
+  <div id="foot">Prototipo · Nombres barajándose</div>
+  <canvas id="fx" width="1920" height="1080"></canvas>
+</div>
+<script>
+(function(){
+'use strict';
+var NAMES=['Carlos Mendoza','María Fernanda Reyes','José Luis Pineda','Ana Lucía Cruz','Kevin Madrid','Daniela Figueroa','Marvin Euceda','Gabriela Zelaya','Wilmer Coello','Sandra Matute',
+'Oscar Banegas','Karla Valladares','Elvin Castellanos','Jessica Mejía','Henry Ordóñez','Lourdes Bonilla','Daniel Sandoval','Nancy Escoto','Roberto Lagos','Patricia Rivera',
+'Allan Maradiaga','Fátima Aguilar','Edgardo Paz','Claudia Núñez','Josué Cárcamo','Melissa Durón','Luis Alonzo Flores','Yesenia Amaya','Ricardo Funes','Idalia Moncada',
+'Néstor Calix','Wendy Cerrato','Byron Hernández','Rosa Elena Torres','Samuel Girón','Alejandra Midence','Franklin Suazo','Dilcia Argueta','Mauricio Rápalo','Tania Portillo'];
+var PRIZES=['Televisor 50 pulgadas','Bicicleta de montaña','Freidora de aire','Audífonos Bluetooth','Tarjeta de regalo L 2,000','Licuadora','Bocina portátil','Reloj inteligente','Cafetera','Mochila',
+'Tablet 10 pulgadas','Microondas','Silla ergonómica','Termo de acero','Parlante para TV','Cámara instantánea','Juego de sartenes','Powerbank','Tarjeta de regalo L 1,000','Ventilador de torre'];
+var ROUNDS=4, PER=5, H=130, VMAX=16;
+var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+var $=function(id){return document.getElementById(id);};
+
+// datos
+var tickets=[];for(var i=1;i<=148;i++)tickets.push(i);
+shuffle(tickets);
+var people=NAMES.map(function(n,i){return {name:n,ticket:('00'+tickets[i]).slice(-3),won:false};});
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function hash(idx,slot){return (Math.imul(idx|0,2654435761)+Math.imul(slot+7,40503)+Math.imul(idx^slot,97))>>>0;}
+
+// escala
+var stage=$('stage');
+function fit(){var s=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform='scale('+s+')';
+  stage.style.left=((innerWidth-1920*s)/2)+'px';stage.style.top=((innerHeight-1080*s)/2)+'px';fit.s=s;}
+fit.s=1;addEventListener('resize',fit);fit();
+
+// escena
+var round=0, phase='idle', result=[], slots=[], T0=0, lastNow=0;
+var game=$('game');
+for(var k=0;k<PER;k++){
+  var c=document.createElement('div');c.className='card';
+  c.innerHTML='<div class="idle"><div class="q">?</div><div class="l">Premio '+(k+1)+'</div></div><div class="reel"></div><div class="reveal"></div>';
+  game.appendChild(c);
+  var reel=c.querySelector('.reel'),pool=[];
+  for(var q=0;q<6;q++){var e=document.createElement('div');e.className='ri';e.style.height=H+'px';e.innerHTML='<div class="t"></div><div class="nm"></div>';reel.appendChild(e);pool.push(e);}
+  slots.push({card:c,reel:reel,pool:pool,state:'idle',p:0,v:0,target:0,winner:null,p0:0,v0:0,td:0,D:0,seed:Math.random()*1000|0});
+}
+var winH=600;
+function roundPrizes(){var a=[];for(var i=0;i<PER;i++)a.push(PRIZES[round*PER+i]);return a;}
+function renderHeader(){
+  $('round').textContent='Tirada '+(round+1)+' de '+ROUNDS+' · Premios '+(round*PER+1)+' a '+((round+1)*PER);
+  var h='';roundPrizes().forEach(function(p,i){h+='<div class="ptag"><b>'+(round*PER+i+1)+'</b>'+p+'</div>';});
+  $('prizes').innerHTML=h;
+}
+function clearScene(){
+  slots.forEach(function(s){s.state='idle';s.p=0;s.v=0;s.winner=null;s.card.className='card';s.card.querySelector('.reveal').innerHTML='';});
+  $('wlist').innerHTML='';$('winners').classList.remove('show');
+  $('banner').classList.remove('on');renderHeader();
+}
+function setBtn(t,dis){var b=$('btn');b.textContent=t;b.disabled=!!dis;}
+
+function drawItem(el,it){el.firstChild.textContent='#'+it.ticket;el.lastChild.textContent=it.name;}
+function itemAt(s,si,idx){return idx===s.target&&s.state!=='spin'?s.winner.p:people[hash(idx+s.seed,si)%people.length];}
+function renderReel(s,si){
+  var base=Math.floor(s.p);
+  var b=Math.min(7,s.v*0.38), sc=1+Math.min(.35,s.v*0.018);
+  for(var q=0;q<6;q++){
+    var idx=base-2+q, el=s.pool[q];
+    var y=winH/2-H/2+(idx-s.p)*H;
+    el.style.transform='translateY('+y.toFixed(1)+'px) scaleY('+sc.toFixed(3)+')';
+    el.style.filter=b>.4?'blur('+b.toFixed(1)+'px)':'none';
+    var it=(s.target&&idx===s.target)?s.winner.p:people[hash(idx+s.seed,si)%people.length];
+    drawItem(el,it);
+  }
+}
+
+// confeti
+var fx=$('fx'),g=fx.getContext('2d'),parts=[];
+function burst(card){
+  if(reduced)return;
+  var sr=stage.getBoundingClientRect(),cr=card.getBoundingClientRect(),f=fit.s;
+  var cx=(cr.left+cr.width/2-sr.left)/f, cy=(cr.top+cr.height*0.35-sr.top)/f;
+  var cols=[css('--uno-amarillo'),css('--uno-blanco'),css('--uno-azul-acento'),css('--uno-hielo')];
+  for(var i=0;i<80;i++){var a=Math.random()*Math.PI*2,sp=300+Math.random()*700;
+    parts.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-500,r:Math.random()*6.28,vr:(Math.random()-.5)*14,w:8+Math.random()*10,h:5+Math.random()*7,c:cols[i%4],t:0,life:1.3+Math.random()*.3});}
+}
+function stepFx(dt){
+  g.clearRect(0,0,1920,1080);
+  for(var i=parts.length-1;i>=0;i--){var p=parts[i];p.t+=dt;if(p.t>p.life){parts.splice(i,1);continue;}
+    p.vy+=1500*dt;p.vx*=.985;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=p.vr*dt;
+    g.globalAlpha=Math.max(0,1-Math.pow(p.t/p.life,3));g.fillStyle=p.c;g.save();g.translate(p.x,p.y);g.rotate(p.r);g.scale(1,Math.abs(Math.cos(p.r*1.7))+.2);g.fillRect(-p.w/2,-p.h/2,p.w,p.h);g.restore();}
+  g.globalAlpha=1;
+}
+
+// sorteo
+function startDraw(){
+  var avail=people.filter(function(p){return !p.won;});
+  var win=shuffle(avail.slice()).slice(0,PER);
+  var prz=shuffle(roundPrizes());
+  result=win.map(function(p,i){p.won=true;return {p:p,prize:prz[i]};});
+  phase='run';setBtn('SORTEANDO…',true);
+  T0=performance.now();
+  slots.forEach(function(s,i){
+    s.winner=result[i];s.target=0;s.state=reduced?'wait':'spin';s.p=Math.random()*50|0;s.v=0;
+    s.card.classList.add('spin');
+    if(reduced){setTimeout(function(){reveal(i);},300+i*220);}
+  });
+}
+function reveal(i){
+  var s=slots[i],r=s.winner;s.state='done';
+  s.card.classList.remove('spin','stopping');s.card.classList.add('rev');
+  s.card.querySelector('.reveal').innerHTML='<div class="lbl">Boleto</div><div class="tk">'+r.p.ticket+'</div><div class="nm">'+r.p.name+'</div><div class="pz">'+r.prize+'</div>';
+  $('prizes').children[roundPrizes().indexOf(r.prize)].classList.add('done');
+  var w=document.createElement('div');w.className='wi';w.innerHTML='<div class="n"></div><div class="p"></div>';
+  w.firstChild.textContent=r.p.name;w.lastChild.textContent=r.prize;$('wlist').appendChild(w);
+  $('winners').classList.add('show');
+  burst(s.card);
+  if(slots.every(function(x){return x.state==='done';})){finish();}
+}
+function finish(){
+  phase='done';
+  if(round===ROUNDS-1){$('banner').classList.add('on');setBtn('REINICIAR',false);}
+  else setBtn('SIGUIENTE TIRADA',false);
+}
+function next(){
+  if(round===ROUNDS-1){round=0;people.forEach(function(p){p.won=false;});}else round++;
+  clearScene();phase='idle';setBtn('SORTEAR 5',false);
+}
+function act(){
+  if($('btn').disabled)return;
+  if(phase==='idle')startDraw();else if(phase==='done')next();
+}
+$('btn').addEventListener('click',act);
+addEventListener('keydown',function(e){if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat)act();}});
+
+// bucle
+var DEC_START=3.0, GAP=1.4;
+function frame(now){
+  var dt=Math.min(.05,(now-(lastNow||now))/1000);lastNow=now;
+  if(phase==='run'&&!reduced){
+    var t=(now-T0)/1000;
+    slots.forEach(function(s,i){
+      if(s.state==='spin'){
+        s.v=VMAX*Math.min(1,t/.6);s.p+=s.v*dt;
+        if(t>=DEC_START+i*GAP){
+          s.state='decel';s.card.classList.add('stopping');
+          s.p0=s.p;s.v0=s.v;s.target=Math.ceil(s.p0+s.v0*2/3)+0;
+          s.D=3*(s.target-s.p0)/s.v0;s.td=now;
+        }
+        renderReel(s,i);
+      }else if(s.state==='decel'){
+        var u=(now-s.td)/1000/s.D;
+        if(u>=1){s.p=s.target;s.v=0;renderReel(s,i);s.state='hold';s.th=now;}
+        else{var e=1-Math.pow(1-u,3);s.p=s.p0+(s.target-s.p0)*e;s.v=s.v0*Math.pow(1-u,2);renderReel(s,i);}
+      }else if(s.state==='hold'){
+        if(now-s.th>350)reveal(i);
+      }
+    });
+  }
+  stepFx(dt);
+  requestAnimationFrame(frame);
+}
+renderHeader();setBtn('SORTEAR 5',false);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

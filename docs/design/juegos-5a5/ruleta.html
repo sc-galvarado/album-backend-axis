@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorteo 5 a 5 · Ruleta</title>
+<style>
+:root{
+  --uno-blanco:#ffffff; --uno-noche:#101820; --uno-amarillo:#ffd100; --uno-azul-uno:#002e6d;
+  --uno-azul-medio:#005895; --uno-azul-acento:#0087cc; --uno-hielo:#e2eaf2; --uno-gris-uno:#bdc5ca;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:var(--uno-noche);overflow:hidden;
+  font-family:Univers,'Helvetica Neue',Helvetica,Arial,sans-serif;color:var(--uno-blanco)}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:center center;
+  background:radial-gradient(ellipse at 40% 45%, var(--uno-azul-medio) -40%, var(--uno-azul-uno) 62%);
+  overflow:hidden;display:flex;flex-direction:column;padding:48px 80px 36px}
+header{display:flex;justify-content:space-between;align-items:flex-end;height:104px;flex:none}
+.eyebrow{font-size:22px;letter-spacing:.32em;text-transform:uppercase;color:var(--uno-amarillo);font-weight:700}
+.title{font-size:56px;font-weight:800;line-height:1.1;margin-top:6px}
+.tirada{font-size:30px;font-weight:600;color:var(--uno-hielo);padding-bottom:8px}
+.tirada b{color:var(--uno-amarillo)}
+#prizes{display:flex;gap:14px;flex:none;margin:18px 0 6px;height:52px}
+.chip{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:22px;font-weight:600;
+  border:2px solid var(--uno-amarillo);border-radius:30px;color:var(--uno-hielo);
+  background:color-mix(in srgb,var(--uno-noche) 35%,transparent);white-space:nowrap;padding:0 14px;
+  transition:background .4s,color .4s,transform .4s,opacity .4s}
+.chip i{font-style:normal;font-size:18px;opacity:.7}
+.chip.now{background:var(--uno-amarillo);color:var(--uno-azul-uno);transform:scale(1.06);font-weight:800}
+.chip.done{opacity:.5}
+#main{flex:1;display:flex;min-height:0;gap:0}
+#game{flex:1;display:flex;align-items:center;justify-content:center;gap:90px;min-width:0}
+#wheelWrap{position:relative;width:700px;height:700px;flex:none;
+  filter:drop-shadow(0 24px 40px color-mix(in srgb,var(--uno-noche) 70%,transparent))}
+#wheel{width:700px;height:700px;display:block}
+#panel{width:620px;flex:none;min-height:360px;border:3px solid var(--uno-amarillo);border-radius:28px;padding:36px 40px;
+  background:color-mix(in srgb,var(--uno-noche) 45%,transparent);
+  box-shadow:0 20px 50px color-mix(in srgb,var(--uno-noche) 55%,transparent);display:flex;flex-direction:column;justify-content:center;
+  transition:width .6s}
+#game.narrow #panel{width:520px}
+.badge{display:inline-flex;align-items:center;gap:12px;align-self:flex-start;font-size:22px;font-weight:700;letter-spacing:.2em;
+  text-transform:uppercase;padding:8px 20px;border-radius:30px;border:2px solid var(--uno-gris-uno);color:var(--uno-hielo)}
+.badge .dot{width:14px;height:14px;border-radius:50%;background:var(--uno-gris-uno)}
+.badge.spin{border-color:var(--uno-azul-acento);color:var(--uno-hielo)}
+.badge.spin .dot{background:var(--uno-azul-acento);animation:blink .5s infinite alternate}
+.badge.win{border-color:var(--uno-amarillo);color:var(--uno-amarillo)}
+.badge.win .dot{background:var(--uno-amarillo)}
+@keyframes blink{to{opacity:.25}}
+.prize{font-size:60px;font-weight:800;line-height:1.08;margin-top:28px;color:var(--uno-amarillo)}
+.name{font-size:48px;font-weight:700;line-height:1.12;margin-top:18px}
+.sub{font-size:30px;color:var(--uno-hielo);margin-top:18px;line-height:1.3}
+.pop{animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+#winners{width:0;opacity:0;overflow:hidden;flex:none;transition:width .7s cubic-bezier(.2,.8,.2,1),opacity .6s,margin .7s;margin-left:0}
+#winners.has{width:470px;opacity:1;margin-left:40px}
+#winners .inner{width:470px;height:100%;border-left:3px solid var(--uno-amarillo);padding:6px 0 0 34px}
+#winners h2{font-size:24px;letter-spacing:.3em;text-transform:uppercase;color:var(--uno-amarillo);margin-bottom:20px}
+.w{background:color-mix(in srgb,var(--uno-noche) 45%,transparent);border-left:6px solid var(--uno-amarillo);border-radius:12px;
+  padding:14px 18px;margin-bottom:14px;animation:slide .6s cubic-bezier(.2,1,.3,1)}
+.w .n{font-size:28px;font-weight:800}
+.w .p{font-size:22px;color:var(--uno-hielo);margin-top:4px}
+@keyframes slide{from{transform:translateX(70px);opacity:0}to{transform:none;opacity:1}}
+footer{flex:none;height:128px;display:flex;align-items:center;justify-content:center;position:relative}
+#btn{font-family:inherit;font-size:44px;font-weight:800;letter-spacing:.06em;padding:22px 90px;border:none;border-radius:60px;cursor:pointer;
+  background:var(--uno-amarillo);color:var(--uno-azul-uno);
+  box-shadow:0 10px 0 color-mix(in srgb,var(--uno-noche) 45%,var(--uno-amarillo)),0 20px 40px color-mix(in srgb,var(--uno-noche) 55%,transparent);
+  transition:transform .15s,background .3s}
+#btn:hover:not(:disabled){transform:translateY(-2px)}
+#btn:active:not(:disabled){transform:translateY(5px)}
+#btn:disabled{background:var(--uno-azul-acento);color:var(--uno-noche);cursor:default}
+.tag{position:absolute;left:0;bottom:0;font-size:15px;color:var(--uno-gris-uno);opacity:.45}
+#fx{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <header>
+    <div>
+      <div class="eyebrow">Sorteo de fin de año 2026</div>
+      <div class="title">Bloque 3 · 5 a 5</div>
+    </div>
+    <div class="tirada" id="tirada"></div>
+  </header>
+  <div id="prizes"></div>
+  <div id="main">
+    <div id="game">
+      <div id="wheelWrap"><canvas id="wheel" width="1400" height="1400"></canvas></div>
+      <div id="panel"></div>
+    </div>
+    <aside id="winners"><div class="inner"><h2>Ganadores</h2><div id="wlist"></div></div></aside>
+  </div>
+  <footer>
+    <div class="tag">Prototipo · Ruleta</div>
+    <button id="btn">SORTEAR 5</button>
+  </footer>
+  <canvas id="fx" width="1920" height="1080"></canvas>
+</div>
+
+<script>
+(function(){
+'use strict';
+var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var css = getComputedStyle(document.documentElement);
+function C(n){ return css.getPropertyValue('--uno-'+n).trim(); }
+var col = {blanco:C('blanco'),noche:C('noche'),amarillo:C('amarillo'),azulUno:C('azul-uno'),azulMedio:C('azul-medio'),
+  acento:C('azul-acento'),hielo:C('hielo'),gris:C('gris-uno')};
+
+/* Datos de ejemplo */
+var NAMES = ['Carlos Mejía','María Fernanda Reyes','José Luis Banegas','Ana Sofía Mendoza','Luis Alonso Castellanos',
+ 'Karla Patricia Zelaya','Roberto Funes','Daniela Sierra','Kevin Alexander Flores','Gabriela Paz','Marvin Cárcamo',
+ 'Wendy Maldonado','Oscar Barahona','Lesly Maradiaga','Jorge Elvir','Nancy Amaya','Héctor Pineda','Yesenia Cruz',
+ 'Edwin Lagos','Fátima Cálix','Ricardo Midence','Sandra Ordóñez','Allan Bonilla','Iris Valladares','Mauricio Euceda',
+ 'Tania Rivera','Denis Girón','Claudia Rápalo','Néstor Medina','Lourdes Argueta','Santos Pavón','Rosa Elena Murillo',
+ 'Byron Cerrato','Elsa Quiñónez','Fredy Alvarado','Mirian Discua','Cristian Solórzano','Jessica Padilla','Wilmer Tróchez','Ligia Handal'];
+var TICKETS = [3,9,14,19,22,27,31,36,42,45,50,53,58,61,67,70,74,79,83,88,91,95,99,102,106,110,113,117,120,124,127,130,133,137,140,142,144,146,147,148];
+var PEOPLE = NAMES.map(function(n,i){ return {name:n, ticket:('00'+TICKETS[i]).slice(-3), won:false}; });
+var PRIZES = ['Televisor 50 pulgadas','Bicicleta de montaña','Freidora de aire','Audífonos Bluetooth','Tarjeta de regalo L 2,000',
+ 'Licuadora','Bocina portátil','Reloj inteligente','Cafetera','Mochila','Plancha de vapor','Termo de acero','Parlante con luces',
+ 'Tarjeta de regalo L 1,000','Juego de sartenes','Ventilador de pie','Powerbank 20,000 mAh','Set de herramientas','Arrocera','Sandwichera'];
+var TOTAL = 4, PER = 5;
+
+var N = PEOPLE.length, SEG = Math.PI*2/N;
+var tiro = 0, phase = 'idle', rot = 0, hi = -1, speed = 0;
+var plan = [], revealed = 0;
+
+var $ = function(id){ return document.getElementById(id); };
+var btn = $('btn'), panel = $('panel'), prizesEl = $('prizes'), winners = $('winners'), wlist = $('wlist'), game = $('game');
+var cv = $('wheel'), cx = cv.getContext('2d'), fx = $('fx'), fc = fx.getContext('2d');
+
+/* Escala del escenario */
+var stage = $('stage'), scale = 1;
+function fit(){
+  scale = Math.min(window.innerWidth/1920, window.innerHeight/1080);
+  stage.style.transform = 'translate(-50%,-50%) scale('+scale+')';
+}
+window.addEventListener('resize', fit); fit();
+
+/* Rueda */
+function draw(t){
+  var S = 1400, c = S/2, R = 570, Rr = 628;
+  cx.clearRect(0,0,S,S);
+  // anillo exterior amarillo con luces
+  cx.beginPath(); cx.arc(c,c,Rr+14,0,Math.PI*2); cx.fillStyle = col.noche; cx.fill();
+  cx.beginPath(); cx.arc(c,c,Rr,0,Math.PI*2); cx.fillStyle = col.amarillo; cx.fill();
+  var bulbs = 40;
+  for(var b=0;b<bulbs;b++){
+    var a = b/bulbs*Math.PI*2 + (phase==='spinning' ? rot*0.5 : 0);
+    var on = phase==='spinning' ? ((b + Math.floor(t/90))%2===0) : (b%2===0);
+    cx.beginPath(); cx.arc(c+Math.cos(a)*(R+34), c+Math.sin(a)*(R+34), 9, 0, Math.PI*2);
+    cx.fillStyle = on ? col.blanco : col.azulUno; cx.globalAlpha = on?1:.8; cx.fill(); cx.globalAlpha = 1;
+  }
+  // segmentos
+  for(var i=0;i<N;i++){
+    var a0 = rot + i*SEG - Math.PI/2, a1 = a0 + SEG, p = PEOPLE[i], isHi = (i===hi);
+    cx.beginPath(); cx.moveTo(c,c); cx.arc(c,c,R,a0,a1); cx.closePath();
+    if(isHi){ var pulse = .6+.4*Math.sin(t/140); cx.fillStyle = col.amarillo; cx.fill();
+      cx.globalAlpha = .25*pulse; cx.fillStyle = col.blanco; cx.fill(); cx.globalAlpha = 1; }
+    else { cx.fillStyle = (i%2===0) ? col.azulMedio : col.azulUno; cx.fill();
+      if(p.won){ cx.globalAlpha = .72; cx.fillStyle = col.noche; cx.fill(); cx.globalAlpha = 1; } }
+    cx.lineWidth = 3; cx.strokeStyle = col.amarillo; cx.stroke();
+    // numero radial
+    cx.save(); cx.translate(c,c); cx.rotate(a0+SEG/2);
+    cx.font = '800 38px Univers,"Helvetica Neue",Helvetica,Arial,sans-serif'; cx.textAlign = 'right'; cx.textBaseline = 'middle';
+    cx.fillStyle = isHi ? col.azulUno : (p.won ? col.gris : col.blanco);
+    cx.globalAlpha = (p.won && !isHi) ? .55 : 1;
+    cx.fillText(p.ticket, R-28, 1); cx.globalAlpha = 1; cx.restore();
+  }
+  // borde interior y eje
+  cx.beginPath(); cx.arc(c,c,R,0,Math.PI*2); cx.lineWidth = 6; cx.strokeStyle = col.amarillo; cx.stroke();
+  cx.beginPath(); cx.arc(c,c,92,0,Math.PI*2); cx.fillStyle = col.noche; cx.fill();
+  cx.beginPath(); cx.arc(c,c,78,0,Math.PI*2); cx.fillStyle = col.azulUno; cx.fill(); cx.lineWidth = 10; cx.strokeStyle = col.amarillo; cx.stroke();
+  cx.beginPath(); cx.arc(c,c,22,0,Math.PI*2); cx.fillStyle = col.amarillo; cx.fill();
+  // puntero con oscilacion
+  var f = (((-rot) / SEG) % 1 + 1) % 1;
+  var defl = 0.42 * Math.pow(f, 5) * Math.min(1, speed*40);
+  cx.save(); cx.translate(c, 20); cx.rotate(defl);
+  cx.beginPath(); cx.moveTo(-50,0); cx.lineTo(50,0); cx.lineTo(0,125); cx.closePath();
+  cx.shadowColor = col.noche; cx.shadowBlur = 24; cx.shadowOffsetY = 8;
+  cx.fillStyle = col.amarillo; cx.fill(); cx.shadowBlur = 0; cx.shadowOffsetY = 0;
+  cx.lineWidth = 6; cx.strokeStyle = col.noche; cx.lineJoin = 'round'; cx.stroke();
+  cx.restore();
+}
+
+/* Easing: aceleracion corta + frenado fuerte */
+function ease(t){
+  var a = .14, T = a/2 + (1-a)/4;
+  if(t<a) return (t*t/(2*a))/T;
+  var u = (t-a)/(1-a);
+  return (a/2 + (1-a)/4*(1-Math.pow(1-u,4)))/T;
+}
+
+/* Confeti */
+var parts = [];
+function burst(x,y,n){
+  if(reduce) return;
+  var cs = [col.amarillo,col.blanco,col.acento,col.hielo];
+  for(var i=0;i<n;i++){
+    var an = -Math.PI/2 + (Math.random()-.5)*2.4, sp = 7+Math.random()*13;
+    parts.push({x:x,y:y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,r:Math.random()*6,vr:(Math.random()-.5)*.4,
+      w:10+Math.random()*10,h:5+Math.random()*7,c:cs[i%cs.length],life:0,max:75+Math.random()*25});
+  }
+}
+function stagePos(el){
+  var r = el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+  return {x:(r.left-s.left+r.width/2)/scale, y:(r.top-s.top+r.height/2)/scale};
+}
+function drawFx(){
+  fc.clearRect(0,0,1920,1080);
+  for(var i=parts.length-1;i>=0;i--){
+    var p = parts[i]; p.life++; p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+    if(p.life>p.max){ parts.splice(i,1); continue; }
+    fc.save(); fc.globalAlpha = Math.max(0,1-Math.pow(p.life/p.max,3)); fc.translate(p.x,p.y); fc.rotate(p.r);
+    fc.fillStyle = p.c; fc.fillRect(-p.w/2,-p.h/2,p.w,p.h); fc.restore();
+  }
+}
+
+/* UI */
+function tiradaPrizes(){ return PRIZES.slice(tiro*PER, tiro*PER+PER); }
+function renderChips(now){
+  prizesEl.innerHTML = '';
+  tiradaPrizes().forEach(function(p,i){
+    var d = document.createElement('div');
+    d.className = 'chip' + (i<revealed ? ' done' : '') + (i===now ? ' now' : '');
+    d.innerHTML = '<i>'+(tiro*PER+i+1)+'</i>' + p;
+    prizesEl.appendChild(d);
+  });
+}
+function setHeader(){
+  $('tirada').innerHTML = phase==='end' ? '<b>Bloque terminado</b>' :
+    'Tirada <b>'+(tiro+1)+'</b> de '+TOTAL+' · Premios '+(tiro*PER+1)+' a '+(tiro*PER+PER);
+}
+function setPanel(html, cls){ panel.innerHTML = html; if(cls){ var k = panel.firstElementChild; } }
+function panelIdle(){
+  setPanel('<div class="badge"><span class="dot"></span>Listos</div><div class="prize" style="color:var(--uno-blanco)">5 premios, 5 ganadores</div>'+
+    '<div class="sub">Los premios se reparten al azar entre los 5 boletos que salgan.</div>');
+}
+function panelSpin(i){
+  setPanel('<div class="badge spin"><span class="dot"></span>Girando</div><div class="prize" style="color:var(--uno-blanco)">Premio '+(tiro*PER+i+1)+'</div>'+
+    '<div class="sub">'+tiradaPrizes()[i]+'</div>');
+}
+function panelWin(i){
+  var w = plan[i];
+  setPanel('<div class="badge win"><span class="dot"></span>Ganador</div><div class="pop"><div class="prize">'+w.prize+
+    '</div><div class="name">'+w.person.name+'</div></div>');
+}
+function panelEnd(){
+  setPanel('<div class="badge win"><span class="dot"></span>Fin</div><div class="prize pop">Bloque terminado</div><div class="sub">Se entregaron los '+(TOTAL*PER)+' premios del bloque.</div>');
+}
+function addWinner(i){
+  var w = plan[i], d = document.createElement('div'); d.className = 'w';
+  d.innerHTML = '<div class="n">'+w.person.name+'</div><div class="p">'+w.prize+'</div>';
+  wlist.appendChild(d);
+  if(!winners.classList.contains('has')){ winners.classList.add('has'); game.classList.add('narrow'); }
+}
+
+/* Sorteo */
+function decide(){
+  var pool = PEOPLE.filter(function(p){ return !p.won; });
+  for(var i=pool.length-1;i>0;i--){ var j = Math.floor(Math.random()*(i+1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  var picked = pool.slice(0,PER), prz = tiradaPrizes();
+  plan = prz.map(function(p,i){ return {prize:p, person:picked[i], idx:PEOPLE.indexOf(picked[i])}; });
+}
+function spinTo(idx, ms, turns, done){
+  var jitter = (Math.random()-.5)*SEG*.6;
+  var target = -(idx+.5)*SEG + jitter, TW = Math.PI*2;
+  var delta = (((target-rot)%TW)+TW)%TW + turns*TW;
+  var start = rot, t0 = performance.now(), prev = rot;
+  function step(now){
+    var k = Math.min(1,(now-t0)/ms);
+    rot = start + delta*ease(k); speed = Math.abs(rot-prev); prev = rot;
+    if(k<1) requestAnimationFrame(step); else { speed = 0; done(); }
+  }
+  requestAnimationFrame(step);
+}
+function wait(ms, fn){ setTimeout(fn, reduce ? 120 : ms); }
+function reveal(i, next){
+  var w = plan[i]; hi = w.idx; w.person.won = true; revealed = i+1;
+  renderChips(i); panelWin(i); addWinner(i);
+  var p1 = stagePos(cv), p2 = stagePos(panel);
+  burst(p1.x,p1.y,70); burst(p2.x,p2.y,60);
+  wait(650, function(){ hi = -1; next(); });
+}
+function run(i){
+  if(i>=PER){ phase = 'done'; btn.disabled = false;
+    if(tiro>=TOTAL-1){ btn.textContent = 'REINICIAR'; phase = 'last'; panelEnd(); hi = -1; setHeader(); renderChips(-1); }
+    else btn.textContent = 'SIGUIENTE TIRADA';
+    return; }
+  panelSpin(i); renderChips(-1);
+  var first = (i===0);
+  var ms = reduce ? 150 : (first ? 4000 : 1800), turns = reduce ? 1 : (first ? 6 : 3);
+  spinTo(plan[i].idx, ms, turns, function(){ reveal(i, function(){ run(i+1); }); });
+}
+function sortear(){
+  if(phase!=='idle') return;
+  phase = 'spinning'; btn.disabled = true; btn.textContent = 'GIRANDO...';
+  revealed = 0; decide(); run(0);
+}
+function siguiente(){
+  tiro++; phase = 'idle'; revealed = 0; hi = -1; wlist.innerHTML = '';
+  winners.classList.remove('has'); game.classList.remove('narrow');
+  btn.textContent = 'SORTEAR 5'; setHeader(); renderChips(-1); panelIdle();
+}
+function reiniciar(){
+  PEOPLE.forEach(function(p){ p.won = false; }); tiro = 0; siguiente(); tiro = 0; setHeader(); renderChips(-1);
+}
+btn.addEventListener('click', function(){
+  if(btn.disabled) return;
+  if(phase==='idle') sortear();
+  else if(phase==='done') siguiente();
+  else if(phase==='last') reiniciar();
+});
+document.addEventListener('keydown', function(e){
+  if(e.code==='Space'){ e.preventDefault(); if(!e.repeat) btn.click(); }
+});
+
+/* Bucle de dibujo */
+function loop(t){ draw(t); drawFx(); requestAnimationFrame(loop); }
+setHeader(); renderChips(-1); panelIdle(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

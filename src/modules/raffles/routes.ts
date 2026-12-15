@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import type { NextFunction, RequestHandler, Response } from 'express';
-import { Router } from 'express';
+import express, { Router } from 'express';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
 import { ApiError, ApiResponse } from '../../shared/http/api-response.js';
@@ -15,7 +15,7 @@ import { requireAdmin } from '../core/index.js';
 import {
     agregarLugares,
     cambiarEstado,
-    cambiarUnoAUno,
+    cambiarModo,
     crearBloque,
     crearPremio,
     anularSorteo,
@@ -31,6 +31,7 @@ import {
     eliminarSorteo,
     ganadoresDeEvento,
     guardarFotoPremio,
+    importarPremios,
     listarSorteos,
     moverLugar,
     prizeHasNoPhoto,
@@ -60,7 +61,8 @@ import {
     ordenPremiosBodySchema,
     premioParamsSchema,
     sorteoParamsSchema,
-    unoAUnoBodySchema,
+    modoBodySchema,
+    importarPremiosBodySchema,
     agregarLugaresBodySchema,
     type DetalleSorteoData,
     type PremioData,
@@ -73,6 +75,13 @@ import {
     type SortearData,
     type TombolaData
 } from './validators.js';
+
+/** La importación de premios trae su propio parser (5 MB): el global (1 MB) la saltea (ver `src/app.ts`). */
+export const PRIZE_IMPORT_BODY_LIMIT = '5mb';
+const PRIZE_IMPORT_PATH_PATTERN = /^\/api\/sorteos\/[^/]+\/premios\/importar\/?$/;
+export function isPrizeImportRequest(method: string, path: string): boolean {
+    return method === 'POST' && PRIZE_IMPORT_PATH_PATTERN.test(path);
+}
 
 /** Traduce los errores de multer a `ApiError`. */
 function multerError(error: unknown): unknown {
@@ -186,6 +195,25 @@ export function createRafflesRouter(): Router {
         }
     );
 
+    router.post(
+        '/sorteos/:sorteoId/premios/importar',
+        express.json({ limit: PRIZE_IMPORT_BODY_LIMIT }),
+        validate({ params: sorteoParamsSchema, body: importarPremiosBodySchema }),
+        async (req, res) => {
+            const { detalle, total, bloques, warnings } = await importarPremios(req.params.sorteoId, req.body);
+            send(
+                res,
+                new ApiResponse<DetalleSorteoData>({
+                    statusCode: 201,
+                    title: 'Premios importados',
+                    message: `Importamos ${total} premios en ${bloques} bloques.`,
+                    data: detalle,
+                    ...(warnings.length > 0 ? { warnings } : {})
+                })
+            );
+        }
+    );
+
     router.put(
         '/sorteos/:sorteoId/premios/orden',
         validate({ params: sorteoParamsSchema, body: ordenPremiosBodySchema }),
@@ -247,7 +275,7 @@ export function createRafflesRouter(): Router {
         '/sorteos/:sorteoId/bloques/dividir',
         validate({ params: sorteoParamsSchema, body: dividirBodySchema }),
         async (req, res) => {
-            const data = await dividirBloques(req.params.sorteoId, req.body.tamano);
+            const data = await dividirBloques(req.params.sorteoId, req.body);
             ok<DetalleSorteoData>(res, 200, 'Bloques armados', 'Repartimos los lugares en bloques.', data);
         }
     );
@@ -302,10 +330,10 @@ export function createRafflesRouter(): Router {
     /* ------------------------------- Sorteo (fase 3) ------------------------------- */
 
     router.put(
-        '/bloques/:bloqueId/uno-a-uno',
-        validate({ params: bloqueParamsSchema, body: unoAUnoBodySchema }),
+        '/bloques/:bloqueId/modo',
+        validate({ params: bloqueParamsSchema, body: modoBodySchema }),
         async (req, res) => {
-            const data = await cambiarUnoAUno(req.params.bloqueId, req.body.unoAUno);
+            const data = await cambiarModo(req.params.bloqueId, req.body.modo);
             ok<DetalleSorteoData>(res, 200, 'Bloque actualizado', 'Guardamos el cambio.', data);
         }
     );
@@ -313,13 +341,14 @@ export function createRafflesRouter(): Router {
     router.post('/bloques/:bloqueId/sortear', validate({ params: bloqueParamsSchema }), async (req, res) => {
         const data = await sortearBloque(req.params.bloqueId);
         const done = data.terminado !== false;
-        ok<SortearData>(
-            res,
-            200,
-            done ? 'Bloque sorteado' : 'Premio sorteado',
-            done ? `Sorteamos el bloque ${data.bloque.numero}.` : `Sorteamos un premio del bloque ${data.bloque.numero}.`,
-            data
-        );
+        const several = data.ganadores.length > 1;
+        const title = done ? 'Bloque sorteado' : several ? 'Premios sorteados' : 'Premio sorteado';
+        const message = done
+            ? `Sorteamos el bloque ${data.bloque.numero}.`
+            : several
+              ? `Sorteamos ${data.ganadores.length} premios del bloque ${data.bloque.numero}.`
+              : `Sorteamos un premio del bloque ${data.bloque.numero}.`;
+        ok<SortearData>(res, 200, title, message, data);
     });
 
     router.get('/sorteos/:sorteoId/tombola', validate({ params: sorteoParamsSchema }), async (req, res) => {

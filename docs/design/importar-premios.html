@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorteo · Importar premios y administrar bloques</title>
+<style>
+  :root {
+    --uno-blanco: #ffffff;
+    --uno-noche: #101820;
+    --uno-amarillo: #ffd100;
+    --uno-azul-uno: #002e6d;
+    --uno-azul-medio: #005895;
+    --uno-azul-acento: #0087cc;
+    --uno-hielo: #e2eaf2;
+    --uno-texto-secundario: #4a5867;
+    --uno-gris-uno: #bdc5ca;
+    --uno-borde-control: #7a8793;
+    --uno-error: #b42318;
+    --uno-error-suave: #fdecea;
+    --uno-ok: #1d6b3e;
+    --uno-ok-suave: #e3f4ea;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Univers, 'Helvetica Neue', Helvetica, Arial, sans-serif; background: var(--uno-hielo); color: var(--uno-noche); -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; }
+  [hidden] { display: none !important; }
+
+  .topbar { background: var(--uno-azul-uno); color: var(--uno-blanco); padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .topbar .crumb { font-size: 14px; color: var(--uno-hielo); }
+  .topbar .crumb b { color: var(--uno-blanco); }
+  .topbar .tabs { margin-left: auto; display: flex; gap: 6px; }
+  .topbar .tabs span { padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: 700; }
+  .topbar .tabs .on { background: var(--uno-amarillo); color: var(--uno-azul-uno); }
+
+  .proto { max-width: 1240px; margin: 14px auto 0; padding: 0 16px; }
+  .proto-box { border: 1px dashed var(--uno-borde-control); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--uno-texto-secundario); background: var(--uno-blanco); }
+  .proto-box b { color: var(--uno-noche); }
+  .proto-box button { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--uno-gris-uno); background: var(--uno-hielo); color: var(--uno-azul-uno); font-weight: 700; cursor: pointer; }
+  .proto-box button[aria-pressed="true"] { background: var(--uno-azul-uno); color: var(--uno-blanco); border-color: var(--uno-azul-uno); }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 16px 16px 80px; display: flex; flex-direction: column; gap: 16px; }
+  .eyebrow { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; font-weight: 700; color: var(--uno-azul-medio); }
+  h1 { font-size: 26px; margin: 4px 0 0; }
+  h2 { font-size: 19px; margin: 0; }
+  .card { background: var(--uno-blanco); border: 1px solid var(--uno-gris-uno); border-radius: var(--radius); }
+  .muted { color: var(--uno-texto-secundario); }
+
+  .btn { min-height: 44px; padding: 0 18px; border-radius: 9px; font-weight: 800; cursor: pointer; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn-primary { background: var(--uno-amarillo); color: var(--uno-azul-uno); }
+  .btn-primary:disabled { opacity: .5; cursor: default; }
+  .btn-outline { background: var(--uno-blanco); color: var(--uno-azul-uno); border-color: var(--uno-gris-uno); }
+  .btn-outline:hover { border-color: var(--uno-azul-medio); }
+  .btn-link { background: none; border: 0; color: var(--uno-azul-medio); font-weight: 700; cursor: pointer; padding: 0; min-height: 44px; }
+  .btn:focus-visible, .btn-link:focus-visible, .icon:focus-visible { outline: 3px solid var(--uno-azul-acento); outline-offset: 2px; }
+
+  /* Resumen */
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { padding: 12px 14px; }
+  .stat .n { font-size: 24px; font-weight: 800; color: var(--uno-azul-uno); }
+  .stat .l { font-size: 13px; color: var(--uno-texto-secundario); }
+  @media (min-width: 760px) { .stats { grid-template-columns: repeat(5, 1fr); } }
+
+  /* Estado vacío */
+  .empty-state { padding: 36px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .empty-state .ico { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; background: var(--uno-hielo); color: var(--uno-azul-medio); }
+  .empty-state h2 { font-size: 22px; }
+  .empty-state p { margin: 0; max-width: 520px; line-height: 1.5; }
+  .empty-state .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+
+  /* Layout con inventario */
+  .layout { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+  @media (min-width: 980px) { .layout { grid-template-columns: 320px 1fr; } }
+  .inventory { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .inv-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--uno-hielo); }
+  .inv-item:last-child { border-bottom: 0; }
+  .inv-photo { width: 40px; height: 40px; border-radius: 8px; border: 1px dashed var(--uno-borde-control); display: grid; place-items: center; color: var(--uno-texto-secundario); font-size: 18px; flex: none; }
+  .inv-name { font-weight: 700; font-size: 14px; }
+  .inv-meta { font-size: 12px; color: var(--uno-texto-secundario); }
+  .inv-qty { margin-left: auto; font-weight: 800; color: var(--uno-azul-uno); }
+  .unassigned { padding: 10px 12px; border-radius: 8px; background: var(--uno-hielo); font-size: 13px; }
+  .unassigned b { color: var(--uno-azul-uno); }
+  .unassigned .chip { margin: 6px 6px 0 0; }
+
+  /* Bloques */
+  .blocks-col { display: flex; flex-direction: column; gap: 14px; }
+  .blocks-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .blocks-head .sub { font-size: 14px; }
+  .blocks-head .right { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .blocks { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 760px) { .blocks { grid-template-columns: repeat(2, 1fr); } }
+  .block { padding: 14px; display: flex; flex-direction: column; gap: 10px; animation: in .35s ease both; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .block-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .block-top h3 { margin: 0; font-size: 17px; }
+  .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 800; border: 1px solid var(--uno-gris-uno); color: var(--uno-texto-secundario); }
+  .badge.next { background: var(--uno-amarillo); border-color: var(--uno-amarillo); color: var(--uno-azul-uno); }
+  .mark { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; border: 1.5px solid var(--uno-azul-medio); color: var(--uno-azul-medio); }
+  .block-count { margin-left: auto; font-size: 14px; font-weight: 700; color: var(--uno-azul-uno); }
+  .icon { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--uno-gris-uno); background: var(--uno-blanco); color: var(--uno-azul-uno); cursor: pointer; font-size: 14px; display: grid; place-items: center; }
+  .icon:disabled { opacity: .35; cursor: default; }
+  .icon.danger:hover:not(:disabled) { border-color: var(--uno-error); color: var(--uno-error); }
+  .block-mode { display: flex; flex-direction: column; gap: 4px; }
+  .block-mode .lbl { font-size: 13px; font-weight: 700; }
+  .block-mode .hint { font-size: 12px; color: var(--uno-texto-secundario); }
+  .slots { display: flex; flex-direction: column; gap: 6px; }
+  .slot { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 8px; background: var(--uno-hielo); font-size: 14px; }
+  .slot .q { font-weight: 800; color: var(--uno-azul-uno); min-width: 28px; }
+  .slot .x { margin-left: auto; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--uno-texto-secundario); cursor: pointer; }
+  .slot .x:hover { background: var(--uno-blanco); color: var(--uno-error); }
+  .block-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { display: inline-block; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--uno-blanco); color: var(--uno-azul-uno); font-weight: 600; border: 1px solid var(--uno-gris-uno); }
+
+  /* Control segmentado */
+  .seg { display: inline-flex; border: 1px solid var(--uno-borde-control); border-radius: 9px; padding: 2px; background: var(--uno-blanco); align-self: flex-start; }
+  .seg button { min-height: 40px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--uno-texto-secundario); white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--uno-azul-uno); color: var(--uno-blanco); }
+  .seg button:focus-visible { outline: 3px solid var(--uno-azul-acento); outline-offset: 1px; }
+
+  /* Cascada (compacta) */
+  .cascade { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px; border: 1px solid var(--uno-gris-uno); border-radius: var(--radius); }
+  .step.rest { background: var(--uno-hielo); border-style: dashed; }
+  .step .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--uno-azul-uno); color: var(--uno-blanco); font-size: 12px; font-weight: 800; }
+  .step.rest .n { background: var(--uno-gris-uno); color: var(--uno-azul-uno); }
+  .step input { width: 64px; height: 40px; border: 1px solid var(--uno-borde-control); border-radius: 8px; text-align: center; font-weight: 700; }
+  .step .out { font-size: 13px; color: var(--uno-texto-secundario); margin-left: auto; }
+  .preview { padding: 10px 12px; border-radius: var(--radius); background: var(--uno-ok-suave); color: var(--uno-ok); font-size: 14px; }
+
+  /* Diálogo */
+  .scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--uno-noche) 55%, transparent); display: none; align-items: center; justify-content: center; padding: 0; z-index: 10; }
+  .scrim.open { display: flex; }
+  .dialog { background: var(--uno-blanco); width: 100%; height: 100%; display: flex; flex-direction: column; }
+  @media (min-width: 700px) { .scrim { padding: 24px; } .dialog { max-width: 640px; height: auto; max-height: 90vh; border-radius: 14px; } }
+  .dialog header { padding: 18px 20px 10px; display: flex; align-items: start; gap: 10px; }
+  .dialog header h3 { margin: 0; font-size: 20px; }
+  .dialog header .close { margin-left: auto; }
+  .dialog .body { padding: 0 20px 16px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+  .dialog footer { padding: 14px 20px; border-top: 1px solid var(--uno-hielo); display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+
+  /* Mini Excel del formato */
+  .sheet { border: 1px solid var(--uno-gris-uno); border-radius: 8px; overflow: hidden; font-size: 13px; }
+  .sheet table { border-collapse: collapse; width: 100%; }
+  .sheet th, .sheet td { border: 1px solid var(--uno-hielo); padding: 5px 8px; text-align: left; }
+  .sheet th { background: var(--uno-hielo); color: var(--uno-azul-uno); }
+  .sheet td.r { width: 32px; color: var(--uno-texto-secundario); background: var(--uno-hielo); text-align: center; }
+  .sheet-tabs { display: flex; gap: 2px; background: var(--uno-hielo); padding: 4px 4px 0; overflow-x: auto; }
+  .sheet-tabs span { padding: 5px 10px; font-size: 12px; font-weight: 700; border-radius: 6px 6px 0 0; color: var(--uno-texto-secundario); white-space: nowrap; }
+  .sheet-tabs span.on { background: var(--uno-blanco); color: var(--uno-azul-uno); }
+
+  .drop { border: 2px dashed var(--uno-borde-control); border-radius: var(--radius); padding: 22px 16px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .drop .file { font-weight: 800; color: var(--uno-azul-uno); }
+
+  .pv-head { font-size: 16px; font-weight: 800; color: var(--uno-azul-uno); }
+  .pv-list { display: flex; flex-direction: column; gap: 6px; }
+  .pv-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--uno-hielo); font-size: 14px; }
+  .pv-row .b { font-weight: 800; color: var(--uno-azul-uno); min-width: 68px; }
+  .pv-row .s { color: var(--uno-texto-secundario); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .pv-row .u { font-weight: 700; white-space: nowrap; }
+  .pv-row.skip { background: transparent; border: 1px dashed var(--uno-gris-uno); color: var(--uno-texto-secundario); }
+
+  .errors { border: 1px solid var(--uno-error); border-radius: var(--radius); background: var(--uno-error-suave); padding: 12px 14px; }
+  .errors h4 { margin: 0 0 6px; color: var(--uno-error); font-size: 15px; }
+  .errors p { margin: 0 0 8px; font-size: 13px; color: var(--uno-noche); }
+  .errors ul { margin: 0; padding-left: 18px; max-height: 180px; overflow: auto; font-size: 14px; line-height: 1.5; }
+
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(30px); opacity: 0; transition: .3s; background: var(--uno-azul-uno); color: var(--uno-blanco); padding: 12px 18px; border-radius: 10px; font-weight: 700; z-index: 20; max-width: calc(100% - 32px); }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+  .toast small { display: block; font-weight: 400; color: var(--uno-hielo); margin-top: 2px; }
+
+  /* Agregar premios */
+  .add-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--uno-hielo); }
+  .add-row .nm { flex: 1; font-weight: 700; font-size: 14px; }
+  .add-row .av { font-size: 12px; color: var(--uno-texto-secundario); display: block; font-weight: 400; }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--uno-borde-control); border-radius: 8px; }
+  .stepper button { width: 40px; height: 40px; border: 0; background: transparent; cursor: pointer; font-size: 18px; color: var(--uno-azul-uno); }
+  .stepper button:disabled { opacity: .3; cursor: default; }
+  .stepper span { min-width: 28px; text-align: center; font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="crumb">Sorteos › <b>Sorteo de fin de año 2026</b></div>
+  <div class="tabs"><span class="on">Inventario y bloques</span><span>Resultados</span></div>
+</div>
+
+<div class="proto">
+  <div class="proto-box">
+    <b>Prototipo:</b>
+    <button data-go="empty">1. Sorteo vacío</button>
+    <button data-go="dialog">2. Diálogo con vista previa</button>
+    <button data-go="errors">3. Archivo con errores</button>
+    <button data-go="blocks">4. Bloques importados</button>
+  </div>
+</div>
+
+<main>
+  <div>
+    <div class="eyebrow">Inventario y bloques</div>
+    <h1>Sorteo de fin de año 2026</h1>
+  </div>
+
+  <section class="stats">
+    <div class="card stat"><div class="n" id="st-prizes">0</div><div class="l">Premios</div></div>
+    <div class="card stat"><div class="n" id="st-blocks">0</div><div class="l">Bloques</div></div>
+    <div class="card stat"><div class="n" id="st-drawn">0</div><div class="l">Bloques sorteados</div></div>
+    <div class="card stat"><div class="n" id="st-free">0</div><div class="l">Sin asignar</div></div>
+    <div class="card stat"><div class="n">184</div><div class="l">Participantes elegibles</div></div>
+  </section>
+
+  <!-- Sorteo sin premios -->
+  <section class="card empty-state" id="empty">
+    <div class="ico" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>
+    </div>
+    <h2>Este sorteo todavía no tiene premios</h2>
+    <p class="muted">Cargá los premios desde un Excel: <b>cada hoja es un bloque</b>, con las columnas <b>Cantidad</b> y <b>Descripción</b>. Se arman el inventario y los bloques de una vez.</p>
+    <div class="row">
+      <button class="btn btn-primary" id="open-import">Importar premios desde Excel</button>
+      <button class="btn btn-outline">Agregar un premio a mano</button>
+    </div>
+  </section>
+
+  <!-- Después de importar -->
+  <section class="layout" id="admin" hidden>
+    <aside class="card inventory" aria-labelledby="inv-title">
+      <h2 id="inv-title">Inventario</h2>
+      <p class="muted" style="margin:0;font-size:13px">En el orden en que aparecen en el Excel. Las fotos se agregan acá.</p>
+      <div id="inventory"></div>
+      <div class="unassigned" id="unassigned"></div>
+    </aside>
+
+    <div class="blocks-col">
+      <div class="blocks-head">
+        <h2>Bloques</h2><span class="sub muted" id="blocks-sub"></span>
+        <div class="right">
+          <button class="btn btn-outline" id="toggle-cascade" aria-expanded="false">Rearmar los bloques</button>
+          <button class="btn btn-outline" id="new-block">+ Bloque vacío</button>
+        </div>
+      </div>
+
+      <section class="card cascade" id="cascade" hidden aria-label="Dividir automáticamente">
+        <div><h2 style="font-size:17px">Dividir automáticamente</h2>
+          <p class="muted" style="margin:4px 0 0;font-size:13px">Reemplaza los bloques de arriba: llena cada escalón con todos los bloques que alcancen, en el orden del inventario, y con lo que sobra arma un último bloque.</p></div>
+        <div id="steps"></div>
+        <button class="btn-link" id="add-step" style="align-self:flex-start">+ Agregar escalón</button>
+        <div class="preview" id="cascade-preview"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary" id="run-cascade">Dividir automáticamente</button><button class="btn btn-outline" id="close-cascade">Cancelar</button></div>
+      </section>
+
+      <div class="blocks" id="blocks"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Diálogo: importar -->
+<div class="scrim" id="import-scrim" role="dialog" aria-modal="true" aria-labelledby="import-title">
+  <div class="dialog">
+    <header><h3 id="import-title">Importar premios desde Excel</h3><button class="icon close" data-close="import-scrim" aria-label="Cerrar">✕</button></header>
+    <div class="body">
+      <div>
+        <p style="margin:0 0 8px">Cada <b>hoja</b> del Excel es un <b>bloque</b>, en el orden de las hojas. Cada hoja lleva las columnas <b>Cantidad</b> y <b>Descripción</b>.</p>
+        <div class="sheet" aria-label="Ejemplo de hoja">
+          <table>
+            <tr><td class="r"></td><th>Cantidad</th><th>Descripción</th></tr>
+            <tr><td class="r">2</td><td>4</td><td>Termo de acero</td></tr>
+            <tr><td class="r">3</td><td>6</td><td>Tarjeta de regalo L 500</td></tr>
+          </table>
+          <div class="sheet-tabs"><span class="on">Bloque 1</span><span>Bloque 2</span><span>Bloque 3</span><span>…</span></div>
+        </div>
+        <p class="muted" style="margin:8px 0 0;font-size:13px">Los encabezados pueden estar en cualquiera de las primeras 20 filas. Si una descripción se repite en varias hojas, es el mismo premio.</p>
+      </div>
+
+      <div class="drop" id="drop">
+        <div id="drop-empty">
+          <div style="font-weight:700">Elegí un archivo .xlsx</div>
+          <div class="muted" style="font-size:13px">o arrastralo hasta acá</div>
+        </div>
+        <div id="drop-file" hidden><span class="file" id="file-name"></span> <button class="btn-link" id="change-file">Cambiar</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center" id="pick-row">
+          <button class="btn btn-outline" id="pick-ok">Elegir archivo</button>
+        </div>
+      </div>
+
+      <div id="pv" hidden>
+        <div class="pv-head" id="pv-head"></div>
+        <div class="pv-list" id="pv-list" style="margin-top:8px"></div>
+      </div>
+
+      <div class="errors" id="errors" hidden role="alert">
+        <h4>Revisá el archivo</h4>
+        <p>No importamos nada. Corregí estas filas y volvé a elegir el archivo:</p>
+        <ul id="err-list"></ul>
+      </div>
+    </div>
+    <footer>
+      <button class="btn btn-outline" data-close="import-scrim">Cancelar</button>
+      <button class="btn btn-primary" id="do-import" disabled>Importar</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Diálogo: agregar premios -->
+<div class="scrim" id="add-scrim" role="dialog" aria-modal="true" aria-labelledby="add-title">
+  <div class="dialog">
+    <header><h3 id="add-title">Agregar premios</h3><button class="icon close" data-close="add-scrim" aria-label="Cerrar">✕</button></header>
+    <div class="body" id="add-body"></div>
+    <footer>
+      <button class="btn btn-outline" data-close="add-scrim">Cancelar</button>
+      <button class="btn btn-primary" id="do-add" disabled>Agregar premios</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var MODES = [
+    { id: 'completo', label: 'Completo' },
+    { id: 'uno-a-uno', label: '1 a 1' },
+    { id: 'cinco-a-cinco', label: '5 a 5' }
+  ];
+
+  // El Excel de ejemplo: cada hoja es un bloque. La hoja "Notas" no tiene los encabezados.
+  var WORKBOOK = [
+    { hoja: 'Bloque 1', filas: [[4, 'Termo de acero'], [6, 'Tarjeta de regalo L 500']] },
+    { hoja: 'Bloque 2', filas: [[5, 'Mochila'], [5, 'Bocina portátil']] },
+    { hoja: 'Bloque 3', filas: [[3, 'Licuadora'], [2, 'Cafetera']] },
+    { hoja: 'Bloque 4', filas: [[5, 'Audífonos Bluetooth']] },
+    { hoja: 'Bloque 5', filas: [[4, 'Freidora de aire'], [3, 'Reloj inteligente'], [3, 'tarjeta de regalo l 500']] },
+    { hoja: 'Premios mayores', filas: [[1, 'Tarjeta de regalo L 2,000'], [1, 'Bicicleta de montaña'], [1, 'Televisor 50 pulgadas']] },
+    { hoja: 'Notas', filas: null }
+  ];
+  var ERRORS = [
+    { hoja: 'Bloque 3', fila: 4, msg: 'Cantidad tiene que ser un entero de 1 a 500 (dice "tres").' },
+    { hoja: 'Bloque 5', fila: 3, msg: 'Escribí la descripción del premio (2 a 120 caracteres).' },
+    { hoja: 'Premios mayores', fila: 2, msg: 'Cantidad tiene que ser un entero de 1 a 500 (dice "0").' }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  function plural(n, a, b) { return n + ' ' + (n === 1 ? a : b); }
+  function key(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+  var inventory = [];   // [{ id, nombre, cantidad }]
+  var blocks = [];      // [{ mode, slots: [prizeId,...] }]
+  var free = [];        // prizeIds sin asignar (una entrada por unidad)
+
+  /* ---------- Importar ---------- */
+  var fileMode = null; // 'ok' | 'errors'
+
+  function sheetUnits(s) { return s.filas ? s.filas.reduce(function (a, f) { return a + f[0]; }, 0) : 0; }
+
+  function showFile(mode) {
+    fileMode = mode;
+    $('drop-empty').hidden = true; $('pick-row').hidden = true; $('drop-file').hidden = false;
+    $('file-name').textContent = mode === 'errors' ? 'premios-fin-de-año (con errores).xlsx' : 'premios-fin-de-año.xlsx';
+    var valid = WORKBOOK.filter(function (s) { return s.filas; });
+    var units = valid.reduce(function (a, s) { return a + sheetUnits(s); }, 0);
+    $('pv').hidden = false;
+    $('pv-head').textContent = plural(WORKBOOK.length, 'hoja', 'hojas') + ' → ' + plural(valid.length, 'bloque', 'bloques') + ', ' + plural(units, 'premio', 'premios');
+    $('pv-list').innerHTML = WORKBOOK.map(function (s, i) {
+      if (!s.filas) return '<div class="pv-row skip"><span class="b">—</span><span class="s">Hoja <b>' + s.hoja + '</b>: no tiene las columnas Cantidad y Descripción. Se saltea.</span></div>';
+      var n = valid.indexOf(s) + 1;
+      return '<div class="pv-row"><span class="b">Bloque ' + n + '</span><span class="s">' + s.hoja + ' · ' + s.filas.map(function (f) { return f[0] + '× ' + f[1]; }).join(', ') + '</span><span class="u">' + plural(sheetUnits(s), 'premio', 'premios') + '</span></div>';
+    }).join('');
+    $('errors').hidden = true;
+    $('err-list').innerHTML = ERRORS.map(function (e) { return '<li>Hoja <b>' + e.hoja + '</b>, fila ' + e.fila + ': ' + e.msg + '</li>'; }).join('');
+    $('do-import').disabled = false;
+  }
+
+  function resetDialog() {
+    fileMode = null;
+    $('drop-empty').hidden = false; $('pick-row').hidden = false; $('drop-file').hidden = true;
+    $('pv').hidden = true; $('errors').hidden = true; $('do-import').disabled = true;
+  }
+
+  function doImport() {
+    if (fileMode === 'errors') { $('errors').hidden = false; $('errors').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    inventory = []; blocks = []; free = [];
+    var byKey = {};
+    WORKBOOK.forEach(function (s) {
+      if (!s.filas) return;
+      var b = { mode: 'completo', slots: [] };
+      s.filas.forEach(function (f) {
+        var k = key(f[1]);
+        if (!byKey[k]) { byKey[k] = { id: 'p' + inventory.length, nombre: f[1], cantidad: 0 }; inventory.push(byKey[k]); }
+        byKey[k].cantidad += f[0];
+        for (var i = 0; i < f[0]; i++) b.slots.push(byKey[k].id);
+      });
+      blocks.push(b);
+    });
+    blocks.forEach(sortSlots);
+    closeAll();
+    show('blocks');
+    var units = inventory.reduce(function (a, p) { return a + p.cantidad; }, 0);
+    toast('Importamos ' + units + ' premios en ' + blocks.length + ' bloques.', 'Se salteó la hoja "Notas": no tiene las columnas Cantidad y Descripción.');
+  }
+
+  /* ---------- Administrador de bloques ---------- */
+  function prize(id) { return inventory.filter(function (p) { return p.id === id; })[0]; }
+  function order(id) { return inventory.indexOf(prize(id)); }
+  function sortSlots(b) { b.slots.sort(function (a, c) { return order(a) - order(c); }); }
+
+  function hint(b) {
+    var n = b.slots.length;
+    if (!n) return 'Bloque vacío: agregá premios.';
+    if (b.mode === 'completo') return 'Se sortean los ' + n + ' de una vez, con el bombo (' + n + ' premios, ' + n + ' ganadores).';
+    if (b.mode === 'uno-a-uno') return 'Cada tirada saca un premio, con el rodillo · ' + plural(n, 'tirada', 'tiradas') + '.';
+    var t = Math.ceil(n / 5), last = n % 5;
+    return 'Cada tirada saca 5 premios, con 5 filas de rodillos · ' + plural(t, 'tirada', 'tiradas') + (last ? ' (la última de ' + last + ')' : '') + '.';
+  }
+
+  function segmented(current, label, onPick) {
+    var wrap = document.createElement('div');
+    wrap.className = 'seg'; wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', label);
+    MODES.forEach(function (m) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = m.label;
+      b.setAttribute('aria-pressed', String(m.id === current));
+      b.addEventListener('click', function () { onPick(m.id); });
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+
+  function grouped(ids) {
+    var out = [], idx = {};
+    ids.forEach(function (id) { if (idx[id] === undefined) { idx[id] = out.length; out.push({ id: id, n: 0 }); } out[idx[id]].n++; });
+    return out;
+  }
+
+  function renderAdmin() {
+    var total = inventory.reduce(function (a, p) { return a + p.cantidad; }, 0);
+    $('st-prizes').textContent = total; $('st-blocks').textContent = blocks.length; $('st-free').textContent = free.length;
+    $('blocks-sub').textContent = plural(blocks.length, 'bloque', 'bloques') + ' pendientes';
+
+    $('inventory').innerHTML = inventory.map(function (p) {
+      return '<div class="inv-item"><div class="inv-photo" title="Agregar foto">+</div><div><div class="inv-name">' + p.nombre + '</div><div class="inv-meta">Sin foto</div></div><div class="inv-qty">' + p.cantidad + '</div></div>';
+    }).join('');
+    $('unassigned').innerHTML = free.length
+      ? '<b>Sin asignar · ' + free.length + '</b> <span class="muted">— usá "Agregar premios" en un bloque</span><div>' + grouped(free).map(function (g) { return '<span class="chip">' + g.n + '× ' + prize(g.id).nombre + '</span>'; }).join('') + '</div>'
+      : '<b>Sin asignar · 0</b> <span class="muted">— todos los premios están en un bloque</span>';
+
+    var box = $('blocks'); box.innerHTML = '';
+    blocks.forEach(function (b, i) {
+      var c = document.createElement('article'); c.className = 'card block';
+      var top = document.createElement('div'); top.className = 'block-top';
+      top.innerHTML = '<h3>Bloque ' + (i + 1) + '</h3>' + (i === 0 ? '<span class="badge next">Siguiente</span>' : '<span class="badge">Pendiente</span>') +
+        (b.mode === 'uno-a-uno' ? '<span class="mark">1 a 1</span>' : b.mode === 'cinco-a-cinco' ? '<span class="mark">5 a 5</span>' : '') +
+        '<span class="block-count">' + plural(b.slots.length, 'premio', 'premios') + '</span>';
+      var up = iconBtn('▲', 'Subir el bloque ' + (i + 1), i === 0, function () { swap(i, i - 1); });
+      var down = iconBtn('▼', 'Bajar el bloque ' + (i + 1), i === blocks.length - 1, function () { swap(i, i + 1); });
+      var del = iconBtn('🗑', 'Eliminar el bloque ' + (i + 1), false, function () { free = free.concat(b.slots); blocks.splice(i, 1); renderAdmin(); toast('Bloque eliminado', 'Sus premios volvieron a "Sin asignar".'); });
+      del.classList.add('danger');
+      top.appendChild(up); top.appendChild(down); top.appendChild(del);
+
+      var mode = document.createElement('div'); mode.className = 'block-mode';
+      var l = document.createElement('span'); l.className = 'lbl'; l.textContent = 'Cómo se sortea';
+      var h = document.createElement('span'); h.className = 'hint'; h.textContent = hint(b);
+      mode.appendChild(l);
+      mode.appendChild(segmented(b.mode, 'Cómo se sortea el bloque ' + (i + 1), function (m) { b.mode = m; renderAdmin(); }));
+      mode.appendChild(h);
+
+      var slots = document.createElement('div'); slots.className = 'slots';
+      grouped(b.slots).forEach(function (g) {
+        var r = document.createElement('div'); r.className = 'slot';
+        r.innerHTML = '<span class="q">' + g.n + '×</span><span>' + prize(g.id).nombre + '</span>';
+        var x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = 'Quitar uno del bloque';
+        x.setAttribute('aria-label', 'Quitar un ' + prize(g.id).nombre + ' del bloque ' + (i + 1));
+        x.addEventListener('click', function () { b.slots.splice(b.slots.indexOf(g.id), 1); free.push(g.id); renderAdmin(); });
+        r.appendChild(x); slots.appendChild(r);
+      });
+
+      var acts = document.createElement('div'); acts.className = 'block-actions';
+      var add = document.createElement('button'); add.className = 'btn btn-outline'; add.textContent = '+ Agregar premios';
+      add.disabled = !free.length; if (!free.length) add.title = 'No hay premios sin asignar';
+      add.addEventListener('click', function () { openAdd(i); });
+      acts.appendChild(add);
+
+      c.appendChild(top); c.appendChild(mode); c.appendChild(slots); c.appendChild(acts);
+      box.appendChild(c);
+    });
+  }
+
+  function iconBtn(t, label, disabled, fn) {
+    var b = document.createElement('button'); b.className = 'icon'; b.textContent = t; b.setAttribute('aria-label', label); b.title = label; b.disabled = disabled;
+    b.addEventListener('click', fn); return b;
+  }
+  function swap(a, c) { var t = blocks[a]; blocks[a] = blocks[c]; blocks[c] = t; renderAdmin(); }
+
+  /* Agregar premios */
+  var addTarget = -1, addCounts = {};
+  function openAdd(i) {
+    addTarget = i; addCounts = {};
+    $('add-title').textContent = 'Agregar premios al Bloque ' + (i + 1);
+    renderAdd(); open('add-scrim');
+  }
+  function renderAdd() {
+    var groups = grouped(free.slice().sort(function (a, c) { return order(a) - order(c); }));
+    var body = $('add-body'); body.innerHTML = '<p class="muted" style="margin:0">Premios sin asignar, en el orden del inventario. Elegí cuántos de cada uno.</p>';
+    groups.forEach(function (g) {
+      var n = addCounts[g.id] || 0;
+      var r = document.createElement('div'); r.className = 'add-row';
+      r.innerHTML = '<div class="nm">' + prize(g.id).nombre + '<span class="av">' + g.n + ' sin asignar</span></div>';
+      var st = document.createElement('div'); st.className = 'stepper';
+      var minus = document.createElement('button'); minus.textContent = '−'; minus.disabled = n === 0; minus.setAttribute('aria-label', 'Uno menos');
+      var val = document.createElement('span'); val.textContent = n;
+      var plus = document.createElement('button'); plus.textContent = '+'; plus.disabled = n >= g.n; plus.setAttribute('aria-label', 'Uno más');
+      minus.addEventListener('click', function () { addCounts[g.id] = n - 1; renderAdd(); });
+      plus.addEventListener('click', function () { addCounts[g.id] = n + 1; renderAdd(); });
+      st.appendChild(minus); st.appendChild(val); st.appendChild(plus); r.appendChild(st); body.appendChild(r);
+    });
+    var tot = Object.keys(addCounts).reduce(function (a, k) { return a + addCounts[k]; }, 0);
+    $('do-add').disabled = tot === 0;
+    $('do-add').textContent = tot ? 'Agregar ' + plural(tot, 'premio', 'premios') : 'Agregar premios';
+  }
+  $('do-add').addEventListener('click', function () {
+    var b = blocks[addTarget], tot = 0;
+    Object.keys(addCounts).forEach(function (id) { for (var k = 0; k < addCounts[id]; k++) { free.splice(free.indexOf(id), 1); b.slots.push(id); tot++; } });
+    closeAll(); renderAdmin(); toast('Premios agregados', 'Agregamos ' + plural(tot, 'premio', 'premios') + ' al bloque.');
+  });
+
+  /* Cascada */
+  var steps = [{ size: '10', mode: 'completo' }, { size: '5', mode: 'cinco-a-cinco' }], rest = 'uno-a-uno';
+  function totalUnits() { return blocks.reduce(function (a, b) { return a + b.slots.length; }, 0) + free.length; }
+  function plan() {
+    var left = totalUnits(), out = [];
+    steps.forEach(function (s) { var z = /^\d+$/.test(s.size) && +s.size >= 1 && +s.size <= 100 ? +s.size : 0; var c = z ? Math.floor(left / z) : 0; left -= c * z; out.push({ size: z, count: c, mode: s.mode }); });
+    return { groups: out, rest: left };
+  }
+  function label(m) { return MODES.filter(function (x) { return x.id === m; })[0].label; }
+  function renderCascade() {
+    var p = plan(), box = $('steps'); box.innerHTML = '';
+    steps.forEach(function (s, i) {
+      var r = document.createElement('div'); r.className = 'step';
+      r.innerHTML = '<span class="n">' + (i + 1) + '</span><span style="font-weight:700">Bloques de</span>';
+      var inp = document.createElement('input'); inp.value = s.size; inp.inputMode = 'numeric'; inp.setAttribute('aria-label', 'Tamaño del escalón ' + (i + 1));
+      inp.addEventListener('change', function () { s.size = inp.value.trim(); renderCascade(); });
+      r.appendChild(inp);
+      r.appendChild(segmented(s.mode, 'Modo del escalón ' + (i + 1), function (m) { s.mode = m; renderCascade(); }));
+      var o = document.createElement('span'); o.className = 'out'; var g = p.groups[i];
+      o.textContent = g.count ? '→ ' + plural(g.count, 'bloque', 'bloques') : '→ Ninguno';
+      r.appendChild(o);
+      var x = iconBtn('✕', 'Quitar el escalón ' + (i + 1), steps.length === 1, function () { steps.splice(i, 1); renderCascade(); }); x.classList.add('danger');
+      r.appendChild(x); box.appendChild(r);
+    });
+    var rr = document.createElement('div'); rr.className = 'step rest';
+    rr.innerHTML = '<span class="n">+</span><span style="font-weight:700">Sobrantes</span>';
+    rr.appendChild(segmented(rest, 'Modo de los sobrantes', function (m) { rest = m; renderCascade(); }));
+    var ro = document.createElement('span'); ro.className = 'out'; ro.textContent = p.rest ? '→ 1 bloque de ' + p.rest : '→ Ninguno'; rr.appendChild(ro);
+    box.appendChild(rr);
+    $('add-step').hidden = steps.length >= 5;
+    var parts = [], n = 0;
+    p.groups.forEach(function (g) { if (g.count) { n += g.count; parts.push(g.count + ' de ' + g.size + ' (' + label(g.mode) + ')'); } });
+    if (p.rest) { n++; parts.push('1 de ' + p.rest + ' (' + label(rest) + ')'); }
+    $('cascade-preview').innerHTML = 'Con ' + plural(totalUnits(), 'premio', 'premios') + ' salen <b>' + plural(n, 'bloque', 'bloques') + '</b>: ' + parts.join(', ') + '.';
+  }
+  $('add-step').addEventListener('click', function () { steps.push({ size: '5', mode: 'completo' }); renderCascade(); });
+  $('toggle-cascade').addEventListener('click', function () { var c = $('cascade'); c.hidden = !c.hidden; this.setAttribute('aria-expanded', String(!c.hidden)); if (!c.hidden) renderCascade(); });
+  $('close-cascade').addEventListener('click', function () { $('cascade').hidden = true; $('toggle-cascade').setAttribute('aria-expanded', 'false'); });
+  $('run-cascade').addEventListener('click', function () {
+    var all = []; blocks.forEach(function (b) { all = all.concat(b.slots); }); all = all.concat(free);
+    all.sort(function (a, c) { return order(a) - order(c); });
+    var p = plan(), pos = 0; blocks = []; free = [];
+    p.groups.forEach(function (g) { for (var i = 0; i < g.count; i++) { blocks.push({ mode: g.mode, slots: all.slice(pos, pos + g.size) }); pos += g.size; } });
+    if (p.rest) blocks.push({ mode: rest, slots: all.slice(pos) });
+    $('cascade').hidden = true; $('toggle-cascade').setAttribute('aria-expanded', 'false');
+    renderAdmin(); toast('Bloques armados', plural(all.length, 'premio', 'premios') + ' en ' + plural(blocks.length, 'bloque', 'bloques') + '.');
+  });
+  $('new-block').addEventListener('click', function () { blocks.push({ mode: 'completo', slots: [] }); renderAdmin(); toast('Bloque agregado'); });
+
+  /* ---------- Comunes ---------- */
+  function open(id) { $(id).classList.add('open'); }
+  function closeAll() { Array.prototype.forEach.call(document.querySelectorAll('.scrim'), function (s) { s.classList.remove('open'); }); }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', closeAll); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
+
+  var tt;
+  function toast(title, detail) {
+    var t = $('toast'); t.innerHTML = ''; t.textContent = title;
+    if (detail) { var s = document.createElement('small'); s.textContent = detail; t.appendChild(s); }
+    t.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { t.classList.remove('show'); }, 3200);
+  }
+
+  function show(view) {
+    var imported = view === 'blocks';
+    $('empty').hidden = imported; $('admin').hidden = !imported;
+    if (imported) renderAdmin(); else { $('st-prizes').textContent = 0; $('st-blocks').textContent = 0; $('st-free').textContent = 0; }
+    pressed(view);
+  }
+  function pressed(view) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.go === view)); });
+  }
+
+  $('open-import').addEventListener('click', function () { resetDialog(); open('import-scrim'); });
+  $('pick-ok').addEventListener('click', function () { showFile('ok'); });
+  $('change-file').addEventListener('click', resetDialog);
+  $('do-import').addEventListener('click', doImport);
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
+    b.addEventListener('click', function () {
+      closeAll();
+      var go = b.dataset.go;
+      if (go === 'empty') { show('empty'); }
+      else if (go === 'dialog') { show('empty'); resetDialog(); open('import-scrim'); showFile('ok'); pressed(go); }
+      else if (go === 'errors') { show('empty'); resetDialog(); open('import-scrim'); showFile('errors'); doImport(); pressed(go); }
+      else { fileMode = 'ok'; doImport(); }
+    });
+  });
+
+  show('empty');
+})();
+</script>
+</body>
+</html>

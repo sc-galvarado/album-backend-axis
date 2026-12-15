@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloques · Dividir automáticamente en cascada</title>
+<style>
+  :root {
+    --uno-blanco: #ffffff;
+    --uno-noche: #101820;
+    --uno-amarillo: #ffd100;
+    --uno-azul-uno: #002e6d;
+    --uno-azul-medio: #005895;
+    --uno-azul-acento: #0087cc;
+    --uno-hielo: #e2eaf2;
+    --uno-texto-secundario: #4a5867;
+    --uno-gris-uno: #bdc5ca;
+    --uno-borde-control: #7a8793;
+    --uno-error: #b42318;
+    --uno-ok: #1d6b3e;
+    --uno-ok-suave: #e3f4ea;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Univers, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    background: var(--uno-hielo);
+    color: var(--uno-noche);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; }
+
+  /* Barra superior (en la app es el panel de admin) */
+  .topbar { background: var(--uno-azul-uno); color: var(--uno-blanco); padding: 14px 20px; display: flex; align-items: center; gap: 14px; }
+  .topbar .crumb { font-size: 14px; color: var(--uno-hielo); }
+  .topbar .crumb b { color: var(--uno-blanco); }
+  .topbar .tab { margin-left: auto; display: flex; gap: 6px; }
+  .topbar .tab span { padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: 700; }
+  .topbar .tab .on { background: var(--uno-amarillo); color: var(--uno-azul-uno); }
+
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 80px; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 26px; margin: 4px 0 0; }
+  .eyebrow { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; font-weight: 700; color: var(--uno-azul-medio); }
+
+  .card { background: var(--uno-blanco); border: 1px solid var(--uno-gris-uno); border-radius: var(--radius); }
+
+  /* Resumen */
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { padding: 12px 14px; }
+  .stat .n { font-size: 24px; font-weight: 800; color: var(--uno-azul-uno); }
+  .stat .l { font-size: 13px; color: var(--uno-texto-secundario); }
+  @media (min-width: 760px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+
+  /* Panel de dividir */
+  .split { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .split-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+  .split-head h2 { font-size: 19px; margin: 0; }
+  .split-head p { margin: 0; font-size: 14px; color: var(--uno-texto-secundario); flex: 1 1 320px; }
+
+  .steps { display: flex; flex-direction: column; gap: 10px; }
+  .step {
+    display: grid; gap: 10px; align-items: center;
+    grid-template-columns: 1fr;
+    padding: 12px; border: 1px solid var(--uno-gris-uno); border-radius: var(--radius); background: var(--uno-blanco);
+  }
+  .step.rest { background: var(--uno-hielo); border-style: dashed; }
+  .step-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800;
+    background: var(--uno-azul-uno); color: var(--uno-blanco); flex: none; }
+  .step.rest .step-num { background: var(--uno-gris-uno); color: var(--uno-azul-uno); }
+  .step-main { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .step-label { font-weight: 700; font-size: 15px; }
+  .size { width: 72px; height: 44px; border: 1px solid var(--uno-borde-control); border-radius: 8px; padding: 0 10px; font-size: 16px; font-weight: 700; text-align: center; color: var(--uno-noche); }
+  .size:focus-visible { outline: 3px solid var(--uno-azul-acento); outline-offset: 1px; }
+  .size[aria-invalid="true"] { border-color: var(--uno-error); }
+  .step-out { font-size: 14px; color: var(--uno-texto-secundario); }
+  .step-out b { color: var(--uno-azul-uno); }
+  .step-err { grid-column: 1 / -1; color: var(--uno-error); font-size: 13px; font-weight: 600; margin: -4px 0 0; }
+  .remove { width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--uno-gris-uno); background: var(--uno-blanco); color: var(--uno-texto-secundario); cursor: pointer; font-size: 18px; }
+  .remove:hover:not(:disabled) { border-color: var(--uno-error); color: var(--uno-error); }
+  .remove:disabled { opacity: .35; cursor: default; }
+  @media (min-width: 760px) {
+    .step { grid-template-columns: auto 1fr auto auto; }
+  }
+
+  /* Control segmentado de modo */
+  .seg { display: inline-flex; border: 1px solid var(--uno-borde-control); border-radius: 9px; padding: 2px; background: var(--uno-blanco); }
+  .seg button {
+    min-height: 40px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; cursor: pointer;
+    font-size: 14px; font-weight: 700; color: var(--uno-texto-secundario); white-space: nowrap;
+  }
+  .seg button[aria-pressed="true"] { background: var(--uno-azul-uno); color: var(--uno-blanco); }
+  .seg button:focus-visible { outline: 3px solid var(--uno-azul-acento); outline-offset: 1px; }
+  .seg button:disabled { cursor: default; }
+  .seg.disabled { opacity: .55; }
+
+  .add { align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px dashed var(--uno-azul-medio); background: transparent; color: var(--uno-azul-medio); font-weight: 700; cursor: pointer; }
+  .add:disabled { opacity: .4; cursor: default; }
+
+  .preview { padding: 12px 14px; border-radius: var(--radius); background: var(--uno-ok-suave); color: var(--uno-ok); font-size: 15px; line-height: 1.45; }
+  .preview b { color: var(--uno-ok); }
+  .preview .bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin-top: 8px; gap: 2px; }
+  .preview .bar span { display: block; height: 100%; }
+  .bar .m-completo { background: var(--uno-azul-uno); }
+  .bar .m-cinco { background: var(--uno-azul-acento); }
+  .bar .m-uno { background: var(--uno-amarillo); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 13px; color: var(--uno-texto-secundario); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn-primary { min-height: 48px; padding: 0 22px; border: 0; border-radius: 9px; background: var(--uno-amarillo); color: var(--uno-azul-uno); font-weight: 800; font-size: 16px; cursor: pointer; }
+  .btn-primary:disabled { opacity: .5; cursor: default; }
+  .btn-ghost { min-height: 48px; padding: 0 18px; border: 1px solid var(--uno-gris-uno); border-radius: 9px; background: var(--uno-blanco); color: var(--uno-azul-uno); font-weight: 700; cursor: pointer; }
+
+  /* Bloques */
+  .blocks-head { display: flex; align-items: baseline; gap: 10px; }
+  .blocks-head h2 { font-size: 19px; margin: 0; }
+  .blocks-head span { font-size: 14px; color: var(--uno-texto-secundario); }
+  .blocks { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 760px) { .blocks { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1100px) { .blocks { grid-template-columns: repeat(3, 1fr); } }
+  .block { padding: 14px; display: flex; flex-direction: column; gap: 10px; animation: in .35s ease both; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .block-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .block-top h3 { margin: 0; font-size: 17px; }
+  .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 800; border: 1px solid var(--uno-gris-uno); color: var(--uno-texto-secundario); }
+  .badge.next { background: var(--uno-amarillo); border-color: var(--uno-amarillo); color: var(--uno-azul-uno); }
+  .badge.done { background: var(--uno-ok-suave); border-color: var(--uno-ok-suave); color: var(--uno-ok); }
+  .mark { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; border: 1.5px solid var(--uno-azul-medio); color: var(--uno-azul-medio); }
+  .block-count { margin-left: auto; font-size: 14px; font-weight: 700; color: var(--uno-azul-uno); }
+  .block-mode { display: flex; flex-direction: column; gap: 4px; }
+  .block-mode label { font-size: 13px; font-weight: 700; }
+  .block-mode .hint { font-size: 12px; color: var(--uno-texto-secundario); }
+  .prizes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--uno-hielo); color: var(--uno-azul-uno); font-weight: 600; }
+  .empty { padding: 28px; text-align: center; color: var(--uno-texto-secundario); border: 1px dashed var(--uno-gris-uno); border-radius: var(--radius); background: var(--uno-blanco); }
+
+  /* Diálogo de confirmación */
+  .scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--uno-noche) 55%, transparent); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  .scrim.open { display: flex; }
+  .dialog { background: var(--uno-blanco); border-radius: 14px; padding: 22px; max-width: 440px; width: 100%; }
+  .dialog h3 { margin: 0 0 8px; font-size: 19px; }
+  .dialog p { margin: 0 0 18px; color: var(--uno-texto-secundario); line-height: 1.45; }
+  .dialog .actions { justify-content: flex-end; }
+
+  /* Toast */
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(30px); opacity: 0; transition: .3s; background: var(--uno-azul-uno); color: var(--uno-blanco); padding: 12px 18px; border-radius: 10px; font-weight: 700; z-index: 20; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+
+  /* Control solo del prototipo */
+  .proto { border: 1px dashed var(--uno-borde-control); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; color: var(--uno-texto-secundario); background: var(--uno-blanco); }
+  .proto b { color: var(--uno-noche); }
+  .proto button { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--uno-gris-uno); background: var(--uno-hielo); color: var(--uno-azul-uno); font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="crumb">Sorteos › <b>Sorteo de fin de año 2026</b></div>
+  <div class="tab"><span>Inventario</span><span class="on">Bloques</span><span>Resultados</span></div>
+</div>
+
+<main>
+  <div>
+    <div class="eyebrow">Administrar bloques</div>
+    <h1>Bloques del sorteo</h1>
+  </div>
+
+  <div class="proto">
+    <b>Prototipo:</b> premios para repartir
+    <button data-n="57">57</button><button data-n="12">12</button><button data-n="7">7</button><button data-n="6">6</button><button data-n="100">100</button>
+    <span>· Los ejemplos de la spec: 57 con 10 Completo → 5 de 5 a 5 → sobrantes 1 a 1.</span>
+  </div>
+
+  <section class="stats">
+    <div class="card stat"><div class="n" id="st-total">57</div><div class="l">Premios</div></div>
+    <div class="card stat"><div class="n" id="st-blocks">0</div><div class="l">Bloques</div></div>
+    <div class="card stat"><div class="n" id="st-free">57</div><div class="l">Sin asignar</div></div>
+    <div class="card stat"><div class="n">184</div><div class="l">Participantes elegibles</div></div>
+  </section>
+
+  <section class="card split" aria-labelledby="split-title">
+    <div class="split-head">
+      <h2 id="split-title">Dividir automáticamente</h2>
+      <p>Arma los bloques en orden, siguiendo el inventario: llena cada escalón con todos los bloques que alcancen y con lo que sobra arma un último bloque. Los bloques con ganadores no se tocan.</p>
+    </div>
+
+    <div class="steps" id="steps"></div>
+    <button class="add" id="add">+ Agregar escalón</button>
+
+    <div class="preview" id="preview" aria-live="polite"></div>
+
+    <div class="actions">
+      <button class="btn-primary" id="run">Dividir automáticamente</button>
+      <button class="btn-ghost" id="reset">Volver a lo de antes (10 · Completo)</button>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:12px">
+    <div class="blocks-head"><h2>Bloques</h2><span id="blocks-sub"></span></div>
+    <div class="blocks" id="blocks"></div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+  <div class="dialog">
+    <h3 id="dlg-title">Dividir automáticamente</h3>
+    <p id="dlg-text"></p>
+    <div class="actions">
+      <button class="btn-ghost" id="dlg-cancel">Cancelar</button>
+      <button class="btn-primary" id="dlg-ok">Dividir</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var MODES = [
+    { id: 'completo', label: 'Completo', short: 'Completo', bar: 'm-completo' },
+    { id: 'uno-a-uno', label: '1 a 1', short: '1 a 1', bar: 'm-uno' },
+    { id: 'cinco-a-cinco', label: '5 a 5', short: '5 a 5', bar: 'm-cinco' }
+  ];
+  var MAX_STEPS = 5;
+  var SIZE_MESSAGE = 'El tamaño del bloque tiene que ser un número entero entre 1 y 100.';
+
+  // Inventario de ejemplo, en orden (el premio mayor al final).
+  var INVENTORY = [
+    ['Termo de acero', 8], ['Tarjeta de regalo L 500', 10], ['Mochila', 6], ['Bocina portátil', 6],
+    ['Licuadora', 5], ['Cafetera', 5], ['Audífonos Bluetooth', 5], ['Freidora de aire', 4],
+    ['Reloj inteligente', 3], ['Tarjeta de regalo L 2,000', 2], ['Bicicleta de montaña', 2], ['Televisor 50 pulgadas', 1]
+  ];
+
+  var total = 57;
+  var steps = [{ size: '10', mode: 'completo' }, { size: '5', mode: 'cinco-a-cinco' }];
+  var rest = 'uno-a-uno';
+  var blocks = [];
+
+  var $ = function (id) { return document.getElementById(id); };
+  function modeOf(id) { return MODES.filter(function (m) { return m.id === id; })[0]; }
+  function plural(n, a, b) { return n + ' ' + (n === 1 ? a : b); }
+
+  /** Los lugares para repartir, en el orden del inventario (recortado o estirado al total del prototipo). */
+  function slots() {
+    var out = [];
+    INVENTORY.forEach(function (p) { for (var i = 0; i < p[1]; i++) out.push(p[0]); });
+    while (out.length < total) out.splice(out.length - 1, 0, INVENTORY[out.length % 4][0]);
+    return out.slice(out.length - total);
+  }
+
+  function validSize(v) { return /^\d+$/.test(String(v).trim()) && +v >= 1 && +v <= 100; }
+
+  /** El mismo algoritmo que el backend: cada escalón, mientras alcance; lo que queda, un bloque de sobrantes. */
+  function plan() {
+    var left = total, groups = [];
+    steps.forEach(function (s, i) {
+      var size = validSize(s.size) ? +s.size : 0;
+      var count = size ? Math.floor(left / size) : 0;
+      left -= count * size;
+      groups.push({ step: i, size: size, count: count, mode: s.mode });
+    });
+    return { groups: groups, rest: left, restMode: rest };
+  }
+
+  function segmented(current, onPick, opts) {
+    opts = opts || {};
+    var wrap = document.createElement('div');
+    wrap.className = 'seg' + (opts.disabled ? ' disabled' : '');
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', opts.label || 'Modo');
+    MODES.forEach(function (m) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = m.label;
+      b.setAttribute('aria-pressed', String(m.id === current));
+      b.disabled = !!opts.disabled;
+      b.addEventListener('click', function () { onPick(m.id); });
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+
+  function renderSteps() {
+    var p = plan();
+    var box = $('steps');
+    box.innerHTML = '';
+    steps.forEach(function (s, i) {
+      var row = document.createElement('div');
+      row.className = 'step';
+      var num = document.createElement('div'); num.className = 'step-num'; num.textContent = i + 1;
+
+      var mainEl = document.createElement('div'); mainEl.className = 'step-main';
+      var lbl = document.createElement('label'); lbl.className = 'step-label'; lbl.textContent = 'Bloques de'; lbl.htmlFor = 'size-' + i;
+      var input = document.createElement('input');
+      input.className = 'size'; input.id = 'size-' + i; input.inputMode = 'numeric'; input.autocomplete = 'off'; input.value = s.size;
+      var bad = !validSize(s.size);
+      if (bad) input.setAttribute('aria-invalid', 'true');
+      input.addEventListener('input', function () { s.size = input.value; renderSteps(); input = $('size-' + i); input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
+      mainEl.appendChild(lbl); mainEl.appendChild(input);
+      mainEl.appendChild(segmented(s.mode, function (m) { s.mode = m; renderSteps(); }, { label: 'Modo del escalón ' + (i + 1) }));
+
+      var out = document.createElement('div'); out.className = 'step-out';
+      var g = p.groups[i];
+      out.innerHTML = g.count ? '→ <b>' + plural(g.count, 'bloque', 'bloques') + '</b> (' + (g.count * g.size) + ' premios)' : '→ Ninguno';
+
+      var rm = document.createElement('button');
+      rm.className = 'remove'; rm.type = 'button'; rm.textContent = '✕'; rm.setAttribute('aria-label', 'Quitar el escalón ' + (i + 1));
+      rm.disabled = steps.length === 1;
+      rm.addEventListener('click', function () { steps.splice(i, 1); renderSteps(); });
+
+      row.appendChild(num); row.appendChild(mainEl); row.appendChild(out); row.appendChild(rm);
+      if (bad) { var err = document.createElement('p'); err.className = 'step-err'; err.setAttribute('role', 'alert'); err.textContent = SIZE_MESSAGE; row.appendChild(err); }
+      box.appendChild(row);
+    });
+
+    // Sobrantes
+    var r = document.createElement('div'); r.className = 'step rest';
+    var rn = document.createElement('div'); rn.className = 'step-num'; rn.textContent = '+';
+    var rm2 = document.createElement('div'); rm2.className = 'step-main';
+    var rl = document.createElement('span'); rl.className = 'step-label'; rl.textContent = 'Sobrantes';
+    rm2.appendChild(rl);
+    rm2.appendChild(segmented(rest, function (m) { rest = m; renderSteps(); }, { label: 'Modo de los sobrantes' }));
+    var ro = document.createElement('div'); ro.className = 'step-out';
+    ro.innerHTML = p.rest ? '→ <b>1 bloque de ' + p.rest + '</b>' : '→ Ninguno';
+    var spacer = document.createElement('div');
+    r.appendChild(rn); r.appendChild(rm2); r.appendChild(ro); r.appendChild(spacer);
+    box.appendChild(r);
+
+    $('add').disabled = steps.length >= MAX_STEPS;
+    $('add').textContent = steps.length >= MAX_STEPS ? 'Máximo 5 escalones' : '+ Agregar escalón';
+    renderPreview(p);
+  }
+
+  function renderPreview(p) {
+    var invalid = steps.some(function (s) { return !validSize(s.size); });
+    $('run').disabled = invalid;
+    var el = $('preview');
+    if (invalid) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    var parts = [], segs = [], count = 0, used = {};
+    p.groups.forEach(function (g) {
+      if (!g.count) return;
+      count += g.count;
+      parts.push(g.count + ' de ' + g.size + ' (' + modeOf(g.mode).short + ')');
+      used[g.mode] = 1;
+      for (var i = 0; i < g.count; i++) segs.push({ size: g.size, mode: g.mode });
+    });
+    if (p.rest) { count += 1; parts.push('1 de ' + p.rest + ' (' + modeOf(p.restMode).short + ')'); segs.push({ size: p.rest, mode: p.restMode }); used[p.restMode] = 1; }
+    var html = 'Salen <b>' + plural(count, 'bloque', 'bloques') + '</b>: ' + parts.join(', ') + '.';
+    html += '<div class="bar">' + segs.map(function (s) { return '<span class="' + modeOf(s.mode).bar + '" style="flex:' + s.size + '" title="' + s.size + ' · ' + modeOf(s.mode).short + '"></span>'; }).join('') + '</div>';
+    html += '<div class="legend">' + MODES.filter(function (m) { return used[m.id]; }).map(function (m) { return '<span><i class="' + m.bar + '"></i>' + m.label + '</span>'; }).join('') + '</div>';
+    el.innerHTML = html;
+  }
+
+  function build() {
+    var p = plan(), list = slots(), pos = 0, out = [];
+    function take(size, mode) { out.push({ mode: mode, slots: list.slice(pos, pos + size) }); pos += size; }
+    p.groups.forEach(function (g) { for (var i = 0; i < g.count; i++) take(g.size, g.mode); });
+    if (p.rest) take(p.rest, p.restMode);
+    blocks = out;
+    renderBlocks();
+    toast(plural(total, 'premio', 'premios') + ' en ' + plural(blocks.length, 'bloque', 'bloques'));
+  }
+
+  function hint(b) {
+    var n = b.slots.length;
+    if (b.mode === 'completo') return 'Se sortea todo de una vez, con el bombo.';
+    if (b.mode === 'uno-a-uno') return 'Cada tirada saca un premio, con el rodillo · ' + plural(n, 'tirada', 'tiradas') + '.';
+    var t = Math.ceil(n / 5), last = n % 5;
+    return 'Cada tirada saca 5 premios, con 5 filas de rodillos · ' + plural(t, 'tirada', 'tiradas') + (last ? ' (la última de ' + last + ')' : '') + '.';
+  }
+
+  function summary(slotsList) {
+    var counts = [], idx = {};
+    slotsList.forEach(function (s) { if (idx[s] === undefined) { idx[s] = counts.length; counts.push([s, 0]); } counts[idx[s]][1]++; });
+    return counts;
+  }
+
+  function renderBlocks() {
+    var box = $('blocks');
+    box.innerHTML = '';
+    $('st-blocks').textContent = blocks.length;
+    $('st-free').textContent = blocks.length ? 0 : total;
+    $('st-total').textContent = total;
+    $('blocks-sub').textContent = blocks.length ? plural(blocks.length, 'bloque', 'bloques') + ' pendientes' : '';
+    if (!blocks.length) { box.innerHTML = '<div class="empty">Todavía no hay bloques. Armá los escalones y tocá <b>Dividir automáticamente</b>.</div>'; return; }
+    blocks.forEach(function (b, i) {
+      var c = document.createElement('article'); c.className = 'card block'; c.style.animationDelay = (i * 40) + 'ms';
+      var top = document.createElement('div'); top.className = 'block-top';
+      top.innerHTML = '<h3>Bloque ' + (i + 1) + '</h3>' + (i === 0 ? '<span class="badge next">Siguiente</span>' : '<span class="badge">Pendiente</span>') +
+        (b.mode !== 'completo' ? '<span class="mark">' + modeOf(b.mode).short + '</span>' : '') +
+        '<span class="block-count">' + plural(b.slots.length, 'premio', 'premios') + '</span>';
+      var m = document.createElement('div'); m.className = 'block-mode';
+      var l = document.createElement('label'); l.textContent = 'Cómo se sortea';
+      var h = document.createElement('div'); h.className = 'hint'; h.textContent = hint(b);
+      m.appendChild(l);
+      m.appendChild(segmented(b.mode, function (mode) { b.mode = mode; renderBlocks(); }, { label: 'Cómo se sortea el bloque ' + (i + 1) }));
+      m.appendChild(h);
+      var pz = document.createElement('div'); pz.className = 'prizes';
+      summary(b.slots).forEach(function (s) { var ch = document.createElement('span'); ch.className = 'chip'; ch.textContent = s[1] + '× ' + s[0]; pz.appendChild(ch); });
+      c.appendChild(top); c.appendChild(m); c.appendChild(pz);
+      box.appendChild(c);
+    });
+  }
+
+  var toastTimer;
+  function toast(text) {
+    var t = $('toast'); t.textContent = text; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+
+  $('add').addEventListener('click', function () {
+    if (steps.length >= MAX_STEPS) return;
+    steps.push({ size: '5', mode: 'completo' }); renderSteps();
+  });
+  $('reset').addEventListener('click', function () {
+    steps = [{ size: '10', mode: 'completo' }]; rest = 'completo'; renderSteps();
+  });
+  $('run').addEventListener('click', function () {
+    if (blocks.length) {
+      $('dlg-text').textContent = 'Se rearman los ' + blocks.length + ' bloques pendientes. Los que tienen ganadores no se tocan.';
+      $('scrim').classList.add('open'); $('dlg-ok').focus();
+    } else build();
+  });
+  $('dlg-cancel').addEventListener('click', function () { $('scrim').classList.remove('open'); });
+  $('dlg-ok').addEventListener('click', function () { $('scrim').classList.remove('open'); build(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('scrim').classList.remove('open'); });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.proto button'), function (b) {
+    b.addEventListener('click', function () { total = +b.dataset.n; blocks = []; renderSteps(); renderBlocks(); });
+  });
+
+  renderSteps();
+  renderBlocks();
+})();
+</script>
+</body>
+</html>

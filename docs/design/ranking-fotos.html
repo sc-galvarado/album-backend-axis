@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moderación · Los que más fotos subieron</title>
+<style>
+  :root {
+    --uno-blanco: #ffffff;
+    --uno-noche: #101820;
+    --uno-amarillo: #ffd100;
+    --uno-azul-uno: #002e6d;
+    --uno-azul-medio: #005895;
+    --uno-azul-acento: #0087cc;
+    --uno-hielo: #e2eaf2;
+    --uno-texto-secundario: #4a5867;
+    --uno-gris-uno: #bdc5ca;
+    --uno-borde-control: #7a8793;
+    --uno-error: #b42318;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Univers, 'Helvetica Neue', Helvetica, Arial, sans-serif; background: var(--uno-hielo); color: var(--uno-noche); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; }
+  [hidden] { display: none !important; }
+
+  .topbar { background: var(--uno-azul-uno); color: var(--uno-blanco); padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .topbar .crumb { font-size: 14px; color: var(--uno-hielo); }
+  .topbar .crumb b { color: var(--uno-blanco); }
+  .live { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--uno-hielo); }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--uno-amarillo); box-shadow: 0 0 0 0 var(--uno-amarillo); animation: pulse 2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--uno-amarillo) 70%, transparent); } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+  .proto { max-width: 1180px; margin: 14px auto 0; padding: 0 16px; }
+  .proto-box { border: 1px dashed var(--uno-borde-control); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--uno-texto-secundario); background: var(--uno-blanco); }
+  .proto-box b { color: var(--uno-noche); }
+  .proto-box button { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--uno-gris-uno); background: var(--uno-hielo); color: var(--uno-azul-uno); font-weight: 700; cursor: pointer; }
+  .proto-box button[aria-pressed="true"] { background: var(--uno-azul-uno); color: var(--uno-blanco); border-color: var(--uno-azul-uno); }
+
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 16px 80px; display: flex; flex-direction: column; gap: 16px; }
+  .eyebrow { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; font-weight: 700; color: var(--uno-azul-medio); }
+  h1 { font-size: 26px; margin: 4px 0 0; }
+  .muted { color: var(--uno-texto-secundario); }
+
+  /* Filtros de la moderación */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs { display: inline-flex; border: 1px solid var(--uno-borde-control); border-radius: 9px; padding: 2px; background: var(--uno-blanco); }
+  .tabs button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; font-weight: 700; color: var(--uno-texto-secundario); cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--uno-azul-uno); color: var(--uno-blanco); }
+  .count { font-size: 14px; }
+
+  /* Ranking */
+  .ranking { background: var(--uno-blanco); border: 1px solid var(--uno-gris-uno); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  @media (min-width: 768px) { .ranking { padding: 16px; } }
+  .ranking h2 { margin: 0; font-size: 16px; }
+  .rk-toggle { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; cursor: pointer; font-weight: 800; font-size: 16px; color: var(--uno-noche); text-align: left; border-radius: 8px; }
+  .rk-toggle:focus-visible { outline: 3px solid var(--uno-azul-acento); outline-offset: 2px; }
+  .rk-toggle svg.trophy { color: var(--uno-azul-uno); flex: none; }
+  .rk-toggle .chev { margin-left: auto; transition: transform .2s; }
+  .rk-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .rk-toggle .upd { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--uno-texto-secundario); opacity: 0; transition: opacity .3s; }
+  .rk-toggle .upd.show { opacity: 1; }
+  @media (min-width: 768px) { .rk-toggle { pointer-events: none; } .rk-toggle .chev { display: none; } }
+  .rk-body { display: none; }
+  .rk-body.open { display: block; }
+  @media (min-width: 768px) { .rk-body { display: block; } }
+
+  .rk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: 1fr; }
+  @media (min-width: 768px) { .rk-list { grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(5, auto); } }
+  .rk-row { min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--uno-gris-uno); background: var(--uno-blanco); transition: background .3s, border-color .3s; }
+  .rk-row.moved { animation: flash 1.2s ease; }
+  @keyframes flash { 0% { background: color-mix(in srgb, var(--uno-azul-acento) 18%, var(--uno-blanco)); } 100% { } }
+  .rk-row .pos { width: 24px; text-align: center; font-size: 18px; font-weight: 900; color: var(--uno-azul-uno); flex: none; }
+  .rk-row .name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rk-row .ticket { font-size: 14px; color: var(--uno-texto-secundario); font-variant-numeric: tabular-nums; }
+  .rk-row .n { font-size: 14px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rk-row .hid { font-size: 12px; color: var(--uno-texto-secundario); white-space: nowrap; }
+  /* Primer puesto: amarillo con texto azul UNO (nunca blanco). */
+  .rk-row.first { background: var(--uno-amarillo); border-color: var(--uno-amarillo); color: var(--uno-azul-uno); }
+  .rk-row.first .pos, .rk-row.first .ticket, .rk-row.first .hid { color: var(--uno-azul-uno); }
+
+  .rk-empty { padding: 14px; text-align: center; font-size: 14px; color: var(--uno-texto-secundario); }
+  .skel { height: 44px; border-radius: 10px; background: linear-gradient(90deg, var(--uno-hielo), color-mix(in srgb, var(--uno-hielo) 40%, var(--uno-blanco)), var(--uno-hielo)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
+  .skels { display: flex; flex-direction: column; gap: 8px; }
+  @keyframes sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+  /* Grilla de fotos */
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 980px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+  .photo { background: var(--uno-blanco); border: 1px solid var(--uno-gris-uno); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; animation: in .3s ease both; }
+  @keyframes in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  .photo .img { aspect-ratio: 4 / 3; position: relative; }
+  .photo.hidden-photo .img { filter: grayscale(1) opacity(.45); }
+  .photo .tag { position: absolute; top: 8px; left: 8px; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: var(--uno-noche); color: var(--uno-blanco); }
+  .photo .meta { padding: 8px 10px; font-size: 13px; }
+  .photo .meta b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .photo .acts { display: flex; gap: 6px; padding: 0 10px 10px; }
+  .photo .acts button { flex: 1; min-height: 36px; border-radius: 8px; border: 1px solid var(--uno-gris-uno); background: var(--uno-blanco); color: var(--uno-azul-uno); font-size: 13px; font-weight: 700; cursor: pointer; }
+  .photo .acts button.del:hover { border-color: var(--uno-error); color: var(--uno-error); }
+
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(30px); opacity: 0; transition: .3s; background: var(--uno-azul-uno); color: var(--uno-blanco); padding: 12px 18px; border-radius: 10px; font-weight: 700; z-index: 20; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="crumb">Eventos › <b>Fiesta de fin de año 2026</b> › Fotos</div>
+  <div class="live"><i></i> En vivo</div>
+</div>
+
+<div class="proto">
+  <div class="proto-box">
+    <b>Prototipo:</b>
+    <button data-state="data" aria-pressed="true">Con fotos</button>
+    <button data-state="loading">Cargando</button>
+    <button data-state="empty">Sin fotos</button>
+    <span>·</span>
+    <button id="sim-new">Simular foto nueva (en vivo)</button>
+    <span>· En el celular el recuadro se pliega: achicá la ventana.</span>
+  </div>
+</div>
+
+<main>
+  <div>
+    <div class="eyebrow">Moderación</div>
+    <h1>Fotos del evento</h1>
+  </div>
+
+  <section class="ranking" aria-labelledby="rk-title">
+    <h2 id="rk-title">
+      <button class="rk-toggle" id="rk-toggle" aria-expanded="false" aria-controls="rk-body">
+        <svg class="trophy" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        Los que más fotos subieron
+        <span class="upd" id="rk-upd">Actualizado recién</span>
+        <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </h2>
+    <div class="rk-body" id="rk-body"></div>
+  </section>
+
+  <div class="filters">
+    <div class="tabs" role="group" aria-label="Filtrar fotos">
+      <button aria-pressed="true" data-filter="all">Todas</button>
+      <button aria-pressed="false" data-filter="visible">Visibles</button>
+      <button aria-pressed="false" data-filter="hidden">Ocultas</button>
+    </div>
+    <span class="count muted" id="count"></span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var PEOPLE = [
+    ['Karla Espinal', 12], ['Marvin Cálix', 47], ['Gabriela Funes', 8], ['Héctor Medina', 103], ['Lesly Matamoros', 22],
+    ['Oscar Cerrato', 65], ['Iris Colindres', 91], ['Josué Pavón', 30], ['Dilcia Santos', 77], ['Walter Lagos', 5],
+    ['Perla Aguilar', 58], ['Allan Bonilla', 140]
+  ];
+  // Fotos de ejemplo: [persona, oculta]
+  var SEED = [
+    [0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],
+    [1,0],[1,0],[1,0],[1,0],[1,0],[1,0],[1,0],
+    [2,0],[2,0],[2,0],[2,0],[2,0],[2,0],[2,1],[2,1],
+    [3,0],[3,0],[3,0],[3,0],[3,0],
+    [4,0],[4,0],[4,0],[4,0],[4,0],
+    [5,0],[5,0],[5,0],[5,0],
+    [6,0],[6,0],[6,0],[6,1],
+    [7,0],[7,0],[7,0],
+    [8,0],[8,0],
+    [9,0],[9,0],
+    [10,0],
+    [11,1]
+  ];
+  var TINTS = ['--uno-azul-uno', '--uno-azul-medio', '--uno-azul-acento', '--uno-amarillo'];
+
+  var photos = [], seq = 0, state = 'data', filter = 'all', prevOrder = [];
+  function now() { return ++seq; }
+  function reset() { photos = SEED.map(function (s, i) { return { id: i, who: s[0], hidden: !!s[1], at: now(), tint: i % TINTS.length }; }); prevOrder = []; }
+
+  var $ = function (id) { return document.getElementById(id); };
+  function ticket(i) { return '#' + String(PEOPLE[i][1]).padStart(3, '0'); }
+  function fmt(n) { return n.toLocaleString('es-HN'); }
+
+  /** Igual que el backend: visibles desc; empate → la última foto visible más vieja va primero; top 10. */
+  function ranking() {
+    var by = {};
+    photos.forEach(function (p) {
+      var r = by[p.who] || (by[p.who] = { who: p.who, visibles: 0, ocultas: 0, last: 0 });
+      if (p.hidden) r.ocultas++; else { r.visibles++; r.last = Math.max(r.last, p.at); }
+    });
+    return Object.keys(by).map(function (k) { return by[k]; })
+      .filter(function (r) { return r.visibles > 0; })
+      .sort(function (a, b) { return b.visibles - a.visibles || a.last - b.last; })
+      .slice(0, 10);
+  }
+
+  function renderRanking(flash) {
+    var body = $('rk-body');
+    if (state === 'loading') { body.innerHTML = '<div class="skels" role="status" aria-label="Cargando el ranking"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>'; return; }
+    var r = state === 'empty' ? [] : ranking();
+    if (!r.length) { body.innerHTML = '<p class="rk-empty">Todavía nadie subió fotos</p>'; return; }
+    var order = r.map(function (x) { return x.who; });
+    body.innerHTML = '<ol class="rk-list" aria-label="Ranking de fotos">' + r.map(function (x, i) {
+      var moved = flash && prevOrder.indexOf(x.who) !== i;
+      return '<li class="rk-row' + (i === 0 ? ' first' : '') + (moved ? ' moved' : '') + '">' +
+        '<span class="pos" aria-label="Puesto ' + (i + 1) + '">' + (i + 1) + '</span>' +
+        '<span class="name">' + PEOPLE[x.who][0] + '</span>' +
+        '<span class="ticket">' + ticket(x.who) + '</span>' +
+        '<span class="n">' + fmt(x.visibles) + ' ' + (x.visibles === 1 ? 'foto' : 'fotos') + '</span>' +
+        (x.ocultas ? '<span class="hid">+' + fmt(x.ocultas) + ' ' + (x.ocultas === 1 ? 'oculta' : 'ocultas') + '</span>' : '') +
+        '</li>';
+    }).join('') + '</ol>';
+    prevOrder = order;
+  }
+
+  function renderGrid() {
+    var list = state === 'empty' ? [] : photos.filter(function (p) { return filter === 'all' || (filter === 'hidden') === p.hidden; });
+    var vis = photos.filter(function (p) { return !p.hidden; }).length;
+    $('count').textContent = state === 'empty' ? '0 fotos' : fmt(photos.length) + ' fotos · ' + fmt(vis) + ' visibles · ' + fmt(photos.length - vis) + ' ocultas';
+    var grid = $('grid');
+    grid.innerHTML = '';
+    if (state === 'loading') return;
+    list.slice().reverse().forEach(function (p) {
+      var c = document.createElement('article');
+      c.className = 'photo' + (p.hidden ? ' hidden-photo' : '');
+      var css = getComputedStyle(document.documentElement);
+      var a = css.getPropertyValue(TINTS[p.tint]).trim(), b = css.getPropertyValue(TINTS[(p.tint + 1) % TINTS.length]).trim();
+      c.innerHTML = '<div class="img" style="background:linear-gradient(135deg,' + a + ',' + b + ')">' + (p.hidden ? '<span class="tag">Oculta</span>' : '') + '</div>' +
+        '<div class="meta"><b>' + PEOPLE[p.who][0] + '</b><span class="muted">' + ticket(p.who) + '</span></div>';
+      var acts = document.createElement('div'); acts.className = 'acts';
+      var t = document.createElement('button'); t.textContent = p.hidden ? 'Mostrar' : 'Ocultar';
+      t.addEventListener('click', function () { p.hidden = !p.hidden; if (!p.hidden) p.at = now(); live(); });
+      var d = document.createElement('button'); d.className = 'del'; d.textContent = 'Eliminar';
+      d.addEventListener('click', function () { photos.splice(photos.indexOf(p), 1); live(); });
+      acts.appendChild(t); acts.appendChild(d); c.appendChild(acts);
+      grid.appendChild(c);
+    });
+  }
+
+  // Simula el canal en vivo: el ranking se vuelve a pedir con un debounce de 1,5 s.
+  var debounce;
+  function live() {
+    renderGrid();
+    clearTimeout(debounce);
+    debounce = setTimeout(function () {
+      renderRanking(true);
+      var u = $('rk-upd'); u.classList.add('show'); setTimeout(function () { u.classList.remove('show'); }, 1800);
+    }, 1500);
+  }
+
+  var tt;
+  function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { el.classList.remove('show'); }, 2200); }
+
+  $('sim-new').addEventListener('click', function () {
+    if (state !== 'data') { setState('data'); }
+    var who = Math.random() < 0.6 ? [4, 5, 6, 7][Math.floor(Math.random() * 4)] : Math.floor(Math.random() * PEOPLE.length);
+    photos.push({ id: photos.length + 1000, who: who, hidden: false, at: now(), tint: Math.floor(Math.random() * TINTS.length) });
+    toast('Foto nueva de ' + PEOPLE[who][0]);
+    live();
+  });
+
+  $('rk-toggle').addEventListener('click', function () {
+    var open = this.getAttribute('aria-expanded') !== 'true';
+    this.setAttribute('aria-expanded', String(open));
+    $('rk-body').classList.toggle('open', open);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (b) {
+    b.addEventListener('click', function () {
+      filter = b.dataset.filter;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      renderGrid();
+    });
+  });
+
+  function setState(s) {
+    state = s;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-state]'), function (x) { x.setAttribute('aria-pressed', String(x.dataset.state === s)); });
+    if (s === 'data' && !photos.length) reset();
+    renderRanking(false); renderGrid();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-state]'), function (b) {
+    b.addEventListener('click', function () { if (b.dataset.state === 'data') reset(); setState(b.dataset.state); });
+  });
+
+  reset();
+  setState('data');
+})();
+</script>
+</body>
+</html>

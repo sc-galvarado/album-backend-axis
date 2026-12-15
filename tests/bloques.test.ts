@@ -64,7 +64,10 @@ const data = (res: request.Response) => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return bodyOf<DetalleSorteoData>(res).data;
 };
-const dividir = (sorteoId: string, tamano: number) => admin.post(`/api/sorteos/${sorteoId}/bloques/dividir`, { tamano });
+const dividir = (sorteoId: string, tamano: number) => admin.post(`/api/sorteos/${sorteoId}/bloques/dividir`, {
+        escalones: [{ tamano, modo: 'completo' }],
+        sobrantes: 'completo'
+    });
 const mover = (lugarId: string, bloqueId: string | null) => admin.put(`/api/lugares/${lugarId}/bloque`, { bloqueId });
 const marcarSorteado = (bloqueId: string) =>
     db.update(raffleBlocks).set({ status: 'sorteado', drawnAt: new Date() }).where(eq(raffleBlocks.id, bloqueId));

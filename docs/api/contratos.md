@@ -3589,6 +3589,8 @@ curl -b cookies.txt $A/eventos/<eventoId>/ganadores
 
 ## Feature 5, fase 1: bloques 1 a 1
 
+> **Reemplazado en la fase 5:** `bloque.unoAUno` (detalle y tómbola) pasa a `bloque.modo`, y `PUT /api/bloques/:bloqueId/uno-a-uno` se **retira** (ver `PUT /api/bloques/:bloqueId/modo` en "Feature 5, fase 5"). Lo demás de esta sección sigue igual.
+
 Un bloque con el switch **1 a 1** se sortea **de a un premio por tirada**. Módulo: `raffles`. Todas las rutas son del Admin (cookie; el `401` se omite). Los bloques normales no cambian.
 
 ### Reglas generales
@@ -3851,3 +3853,228 @@ export const agregarLugaresBodySchema = z.object({
 curl -i -H 'content-type: application/json' -d '{"identidad":"0801199704643"}' http://localhost:3000/api/participantes/registro   # 200 o 404
 curl -b cookies.txt -X POST -H 'content-type: application/json' -d '{"premios":[{"premioId":"<uuid>","cantidad":2}]}' http://localhost:3000/api/bloques/$BLOQUE/lugares
 ```
+
+---
+
+## Feature 5, fase 5: bloques 5 a 5, dividir en cascada e importar premios
+
+Módulo: `raffles`. Todas las rutas son del Admin (cookie; el `401` se omite). **Rompe la compatibilidad** con la fase 1 y con "dividir" de la fase 2: `unoAUno`, `PUT /uno-a-uno` y el body `{ tamano }` ya no existen.
+
+### Reglas generales
+
+- **Modo del bloque:** `bloque.modo` (`'completo' | 'uno-a-uno' | 'cinco-a-cinco'`) **reemplaza** a `unoAUno` en el detalle del sorteo (`bloques[]`) y en la tómbola. Los bloques que eran 1 a 1 quedan `uno-a-uno`; los demás `completo`. Crear un bloque vacío (`POST /sorteos/:id/bloques`) lo deja `completo`.
+- **5 a 5 (fijo, de a 5):** cada `POST /api/bloques/:bloqueId/sortear` toma los **5 lugares siguientes sin ganador** del bloque (orden del inventario, el mismo del 1 a 1) y **reparte esos premios al azar** entre 5 ganadores distintos. La última tirada puede ser más corta (12 lugares = 5, 5 y 2). `orden` de los ganadores sigue la numeración del bloque (1, 2, 3…, continúa entre tiradas) y es el orden en que la tómbola los revela. Al sortear la última tirada el bloque pasa a `sorteado`.
+- **A medias:** un bloque 5 a 5 con ganadores y lugares sin ganador se comporta igual que un 1 a 1 a medias (bloqueado para mover/quitar/agregar lugares, borrar, reordenar, cambiar el modo; `estado: pendiente`; en resultados `completo: false`). "Anular" lo devuelve a `pendiente` sin ganadores.
+- **La tómbola no adelanta qué premios salen** en un 5 a 5: solo dice cuántos ganadores saca la próxima tirada (`siguienteTirada`). `siguientePremio` sigue siendo solo del 1 a 1.
+
+### Esquemas
+
+Copiados textual de `src/modules/raffles/validators.ts`.
+
+```ts
+export const MODOS_BLOQUE = ['completo', 'uno-a-uno', 'cinco-a-cinco'] as const;
+export const BLOCK_MODE_MESSAGE = 'Elegí cómo se sortea el bloque.';
+export const BLOCK_STEPS_MESSAGE = 'Armá de 1 a 5 escalones.';
+const modoSchema = z.enum(MODOS_BLOQUE, { message: BLOCK_MODE_MESSAGE });
+
+/** Body de PUT /api/bloques/:bloqueId/modo (reemplaza a /uno-a-uno). */
+export const modoBodySchema = z.object({ modo: modoSchema });
+
+/** Body de POST /api/sorteos/:sorteoId/bloques/dividir (reemplaza al body { tamano }). */
+export const dividirBodySchema = z.object({
+    escalones: z
+        .array(
+            z.object({
+                tamano: z.number().int().min(1).max(100), // mensaje: BLOCK_SIZE_MESSAGE = 'El tamaño del bloque tiene que ser un número entero entre 1 y 100.'
+                modo: modoSchema
+            }),
+            { message: BLOCK_STEPS_MESSAGE }
+        )
+        .min(1, { message: BLOCK_STEPS_MESSAGE })
+        .max(5, { message: BLOCK_STEPS_MESSAGE }),
+    sobrantes: modoSchema
+});
+
+/** Cambios en esquemas existentes (el resto queda igual): */
+// bloqueSchema (detalle)        - unoAUno  + modo: modoSchema
+// bloqueTombolaSchema (tómbola) - unoAUno  + modo: modoSchema, + siguienteTirada: siguienteTiradaSchema.nullable()
+// sortearDataSchema             terminado y restantes también vienen en un bloque 5 a 5
+
+/** La tirada que sigue de un bloque 5 a 5 que no terminó: `numero` de 1 a `total`, `cantidad` de ganadores que saca. */
+export const siguienteTiradaSchema = z.object({
+    numero: z.number().int().min(1),
+    total: z.number().int().min(1),
+    cantidad: z.number().int().min(1).max(5)
+});
+
+/** Body de POST /api/sorteos/:sorteoId/premios/importar (hasta 5 MB de JSON). */
+const celdaSchema = z.union([z.string(), z.number(), z.null()]).optional();
+export const importarPremiosBodySchema = z
+    .object({
+        archivo: z.string().trim().min(1).max(255),
+        hojas: z
+            .array(
+                z.object({
+                    nombre: z.string().trim().min(1).max(255),
+                    filas: z
+                        .array(
+                            z.object({
+                                fila: z.number().int().min(1), // fila de la hoja (el encabezado es la 1)
+                                cantidad: celdaSchema,
+                                descripcion: celdaSchema
+                            })
+                        )
+                        .max(2000) // puede ser []: la hoja se saltea con un aviso
+                })
+            )
+            .min(1)
+            .max(200)
+    })
+    .refine((body) => /* total de filas */ <= 20000, { message: 'Podés importar hasta 20.000 filas por vez.', path: ['hojas'] });
+// Todos los mensajes del body son 'Enviá las hojas del archivo con sus filas.' salvo el del tope de filas.
+```
+
+### Endpoints
+
+#### `PUT /api/bloques/:bloqueId/modo` (reemplaza a `PUT /uno-a-uno`)
+
+Body `{ "modo": "cinco-a-cinco" }`. Responde `200` (título `Bloque actualizado`) con el **detalle completo del sorteo** (`detalleSorteoDataSchema`), con `bloques[i].modo` actualizado. Repetir el mismo modo no cambia nada. Mismas reglas que el switch: `409` si el sorteo está cerrado o si el bloque tiene ganadores (`El bloque ya empezó a sortearse.`).
+
+#### `POST /api/bloques/:bloqueId/sortear` con un bloque 5 a 5
+
+Sin body. `200`, la misma forma que la tirada 1 a 1, con `ganadores` de **hasta 5** elementos (en el orden de salida, con su `orden` global en el bloque):
+
+```json
+{
+  "bloque": { "id": "…", "numero": 2, "sorteadoEn": "2026-12-15T20:15:00.000Z" },
+  "ganadores": [
+    { "orden": 6, "boleto": 41, "nombre": "Ana Pérez", "premio": { "id": "…", "nombre": "Vale", "fotoUrl": null } },
+    { "orden": 7, "boleto": 12, "nombre": "Luis Gómez", "premio": { "id": "…", "nombre": "Termo", "fotoUrl": null } }
+  ],
+  "elegibles": 17,
+  "terminado": false,
+  "restantes": 2
+}
+```
+
+`elegibles` son los que quedan después de la tirada; `bloque.sorteadoEn` es la fecha de esta tirada; `terminado` es `true` solo con la última tirada (el bloque queda `sorteado`); `restantes` son los lugares que quedan por sortear. Título/mensaje: tirada intermedia `Premios sorteados` / `Sorteamos N premios del bloque X.`; última tirada `Bloque sorteado` / `Sorteamos el bloque X.`.
+
+#### `GET /api/sorteos/:sorteoId/tombola`
+
+Cada bloque suma `modo` (en lugar de `unoAUno`) y `siguienteTirada`:
+
+- **5 a 5 no terminado:** `{ numero, total, cantidad }`: `numero` es la tirada que sigue (1..`total`), `total` es `ceil(lugares / 5)` y `cantidad` es `min(5, lugares sin ganador)`.
+- **Cualquier otro bloque** (completo, 1 a 1, o un 5 a 5 ya sorteado): `null`.
+
+```json
+{ "id": "…", "numero": 2, "estado": "pendiente", "modo": "cinco-a-cinco",
+  "siguientePremio": null, "siguienteTirada": { "numero": 3, "total": 3, "cantidad": 2 }, "…": "…" }
+```
+
+#### `POST /api/sorteos/:sorteoId/bloques/dividir` en cascada
+
+Body `{ "escalones": [{ "tamano": 10, "modo": "completo" }, { "tamano": 5, "modo": "cinco-a-cinco" }], "sobrantes": "uno-a-uno" }`. El body viejo `{ tamano }` da `400`.
+
+1. Borra los bloques pendientes **sin ganadores**.
+2. Toma los lugares que no están en un bloque con ganadores, en el orden del inventario.
+3. Para cada escalón, en orden, arma bloques de `tamano` con su `modo` **mientras queden al menos `tamano` lugares**.
+4. Si quedan lugares, arma **un** bloque más con ellos y el modo de `sobrantes`.
+
+Los bloques nuevos van después de los que tienen ganadores. Ejemplos: 57 lugares con `[10 completo, 5 cinco-a-cinco]` y sobrantes `uno-a-uno` → 10, 10, 10, 10, 10, 5 (5 a 5) y 2 (1 a 1); 7 con `[10 completo]` y sobrantes `completo` → un bloque de 7; 6 con `[3 uno-a-uno]` → 3 y 3, sin bloque de sobrantes. Responde `200` `Bloques armados` con el detalle completo. `409` `No hay premios para repartir` si no hay lugares libres.
+
+#### `POST /api/sorteos/:sorteoId/premios/importar` (Admin)
+
+Carga inicial de un sorteo **sin premios** desde un Excel. El **navegador** lee el libro y manda las filas crudas (no se sube el archivo). Cada hoja es un bloque, en el orden del libro.
+
+- **Cada fila:** `cantidad` es un entero de 1 a 500 (`"3"` y `3` valen, `3.5` no; mensaje `La cantidad tiene que ser un número entero entre 1 y 500.`); `descripcion` es el nombre del premio (2 a 120 caracteres, recortado; mensaje `Escribí el nombre del premio (2 a 120 caracteres).`). Una fila con `cantidad` y `descripcion` vacías (`null`, `undefined`, `""` o solo espacios) se **ignora**; con solo una de las dos vacías es un error de esa celda. Una hoja que se queda sin filas (también con `filas: []`) se **saltea**, con un aviso en `warnings`.
+- **Todo o nada.** Una sola transacción. **Tope de 10.000 lugares** en total (la suma de todas las cantidades): si se pasa, `400` `Revisá el archivo` con `message` `El archivo suma N premios y el máximo es 10.000.`, `data: null`, y no se crea nada.
+- **Inventario:** un premio por descripción distinta (sin mayúsculas, sin tildes, sin espacios repetidos; se guarda el nombre de la primera aparición, en el orden de la primera aparición); la cantidad es la suma de todas las hojas; sin foto. La misma descripción dos veces en la misma hoja se suma en ese bloque.
+- **Bloques:** uno por hoja con filas, en el orden de las hojas, `pendiente` y `completo`. No quedan lugares "Sin asignar". El sorteo queda como estaba (`borrador`/`abierto`).
+
+Éxito: `201`, título `Premios importados`, mensaje `Importamos N premios en M bloques.` (N = lugares, M = bloques), `data` = detalle completo del sorteo. Con hojas salteadas: `warnings: ['La hoja "Hoja 3" no tiene premios y se salteó.']`.
+
+Error de filas, `400`, título `Revisá el archivo`, mensaje `El archivo tiene filas con errores. No se importó nada.`:
+
+```json
+{
+  "statusCode": 400,
+  "title": "Revisá el archivo",
+  "message": "El archivo tiene filas con errores. No se importó nada.",
+  "success": false,
+  "data": {
+    "errores": [
+      { "hoja": "Hoja 3", "fila": 7, "campo": "cantidad", "mensaje": "La cantidad tiene que ser un número entero entre 1 y 500." }
+    ],
+    "totalErrores": 1
+  }
+}
+```
+
+`errores` va ordenado por hoja (orden del libro) y fila, hasta 100; `totalErrores` es el total real. `hoja` es el **nombre** de la hoja, `campo` es `cantidad` o `descripcion`.
+
+### Errores
+
+| Status | title | Cuándo |
+|---|---|---|
+| 400 | Datos inválidos | `bloqueId`/`sorteoId` no uuid; `modo` o `sobrantes` fuera de los tres; `escalones` vacío, con más de 5 o con `tamano` inválido (`path`: `modo`, `escalones`, `escalones.0.tamano`, `escalones.0.modo`, `sobrantes`); body del importar mal formado (`path`: `archivo`, `hojas`, `hojas.0.nombre`, `hojas.0.filas`, …). |
+| 400 | Revisá el archivo | Importar: filas inválidas (`data.errores`), ninguna hoja con filas (`El archivo no tiene premios.`) o más de 10.000 lugares en total (`El archivo suma N premios y el máximo es 10.000.`); los dos últimos con `data: null`. |
+| 404 | Bloque no encontrado / Sorteo no encontrado | No existe. |
+| 409 | El sorteo está cerrado | `modo`, `dividir` e `importar` con el sorteo `cerrado`. |
+| 409 | El bloque ya empezó a sortearse | `PUT modo` con un bloque con ganadores. |
+| 409 | El sorteo ya tiene premios | Importar sobre un sorteo con premios (`La importación es para cargar los premios de un sorteo vacío.`). |
+| 409 | Faltan participantes | `sortear` un 5 a 5 con menos elegibles que los lugares de la tirada: `Hay N premios y solo M participantes elegibles.`, `data: { premios, elegibles }` (N = `cantidad` de la tirada). Los demás `409` de `sortear` no cambian. |
+| 409 | No hay premios para repartir | `dividir` sin lugares libres. |
+
+### Datos de prueba y modo mocks
+
+Un sorteo `abierto` con un bloque 5 a 5 de 12 lugares y 12 o más participantes presentes. Con mocks: la tirada 1 devuelve 5 ganadores (`terminado: false`, `restantes: 7`), la 2 otros 5 (`restantes: 2`) y la 3 dos (`terminado: true`, `restantes: 0`); `siguienteTirada` va `{1,3,5}`, `{2,3,5}`, `{3,3,2}`, `null`.
+
+### Probar a mano
+
+```bash
+curl -b cookies.txt -X PUT localhost:3000/api/bloques/$BLOQUE/modo -H 'Content-Type: application/json' -d '{"modo":"cinco-a-cinco"}'
+curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/sortear     # repetir hasta terminado: true
+curl -b cookies.txt localhost:3000/api/sorteos/$SORTEO/tombola             # bloques[].modo y siguienteTirada
+curl -b cookies.txt -X POST localhost:3000/api/sorteos/$SORTEO/bloques/dividir -H 'Content-Type: application/json' \
+  -d '{"escalones":[{"tamano":10,"modo":"completo"},{"tamano":5,"modo":"cinco-a-cinco"}],"sobrantes":"uno-a-uno"}'
+curl -b cookies.txt -X POST localhost:3000/api/sorteos/$SORTEO/premios/importar -H 'Content-Type: application/json' \
+  -d '{"archivo":"premios.xlsx","hojas":[{"nombre":"Bloque 1","filas":[{"fila":2,"cantidad":3,"descripcion":"Termo"}]}]}'
+```
+
+### Ranking de fotos: `GET /api/eventos/:eventoId/fotos/ranking` (Admin, módulo `photos`)
+
+El **top 10** de participantes del evento por fotos **visibles**. Las ocultas no suman (pero se informan) y las eliminadas no existen. Solo entran quienes tienen al menos una foto visible; sin fotos visibles `ranking` es `[]`. **Desempate:** con la misma cantidad va primero quien llegó antes, es decir, el que tiene la última foto visible más vieja. `posicion` es 1..10 y **no repite** posiciones en un empate (sigue el orden del desempate). Una sola consulta agregada.
+
+```ts
+/** `data` de GET /api/eventos/:eventoId/fotos/ranking */
+export const rankingFotosDataSchema = z.object({
+    ranking: z.array(
+        z.object({
+            posicion: z.number().int().min(1),
+            participante: z.object({ id: z.uuid(), nombre: z.string(), boleto: z.number().int().min(1) }), // id = id del participante del evento
+            visibles: z.number().int().min(1),
+            ocultas: z.number().int().min(0) // sus fotos ocultas que no se eliminaron
+        })
+    )
+});
+```
+
+```json
+{
+  "statusCode": 200, "title": "Ranking de fotos", "message": "Los que más fotos subieron.", "success": true,
+  "data": { "ranking": [
+    { "posicion": 1, "participante": { "id": "…", "nombre": "Ana Pérez", "boleto": 41 }, "visibles": 12, "ocultas": 1 },
+    { "posicion": 2, "participante": { "id": "…", "nombre": "Luis Gómez", "boleto": 7 }, "visibles": 9, "ocultas": 0 }
+  ] }
+}
+```
+
+| Status | title | Cuándo |
+|---|---|---|
+| 400 | Datos inválidos | `eventoId` no es uuid (`path`: `eventoId`). |
+| 401 | — | Sin cookie del Admin. |
+| 404 | Evento no encontrado | El evento no existe. |
+
+**Tiempo real:** no hay evento SSE nuevo. La moderación vuelve a pedir el ranking cuando llegan los eventos SSE que ya existen (`GET /api/eventos/:eventoId/fotos/eventos`: foto nueva, oculta, visible o eliminada).
+
+Probar a mano: `curl -b cookies.txt localhost:3000/api/eventos/$EVENTO/fotos/ranking`

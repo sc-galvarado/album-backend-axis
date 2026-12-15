@@ -10,6 +10,7 @@ import {
     type RafflePrizeRow,
     type RaffleRow,
     type RaffleSlotRow,
+    type DrawMode,
     type RaffleWinnerRow
 } from './schema.js';
 import type { EstadoSorteo } from './validators.js';
@@ -203,7 +204,7 @@ export async function deleteFreeSlots(tx: Tx, prizeId: string, amount: number): 
     );
 }
 
-/** ¿El premio tiene algún lugar en un bloque sorteado o con ganadores (un bloque 1 a 1 a medias)? */
+/** ¿El premio tiene algún lugar en un bloque sorteado o con ganadores (un bloque a medias)? */
 export async function prizeHasDrawnSlots(tx: Tx, prizeId: string): Promise<boolean> {
     const [row] = await tx
         .select({ id: raffleSlots.id })
@@ -257,9 +258,14 @@ export async function findBlock(blockId: string, executor: Executor = db): Promi
     return row ?? null;
 }
 
-/** Crea un bloque pendiente en la posición dada. */
-export async function insertBlock(tx: Tx, raffleId: string, position: number): Promise<RaffleBlockRow> {
-    const [row] = await tx.insert(raffleBlocks).values({ raffleId, position }).returning();
+/** Crea un bloque pendiente en la posición dada (por defecto `completo`). */
+export async function insertBlock(
+    tx: Tx,
+    raffleId: string,
+    position: number,
+    drawMode: DrawMode = 'completo'
+): Promise<RaffleBlockRow> {
+    const [row] = await tx.insert(raffleBlocks).values({ raffleId, position, drawMode }).returning();
     if (row === undefined) throw new Error('No se pudo crear el bloque');
     return row;
 }
@@ -290,12 +296,27 @@ export async function lockBlock(tx: Tx, blockId: string): Promise<RaffleBlockRow
     return row ?? null;
 }
 
-/** Prende o apaga el switch 1 a 1 del bloque. */
-export async function setBlockOneByOne(tx: Tx, blockId: string, oneByOne: boolean): Promise<void> {
-    await tx.update(raffleBlocks).set({ oneByOne }).where(eq(raffleBlocks.id, blockId));
+/** Cambia el modo de sorteo del bloque. */
+export async function setBlockDrawMode(tx: Tx, blockId: string, drawMode: DrawMode): Promise<void> {
+    await tx.update(raffleBlocks).set({ drawMode }).where(eq(raffleBlocks.id, blockId));
 }
 
-/** Los bloques del sorteo que ya tienen algún ganador (sorteados o 1 a 1 a medias). */
+/** Inserta lugares ya asignados a un bloque (en tandas, por el tope de parámetros de Postgres). */
+export async function insertSlotsInBlock(
+    tx: Tx,
+    raffleId: string,
+    prizeId: string,
+    blockId: string,
+    amount: number
+): Promise<void> {
+    const CHUNK = 5000;
+    for (let done = 0; done < amount; done += CHUNK) {
+        const size = Math.min(CHUNK, amount - done);
+        await tx.insert(raffleSlots).values(Array.from({ length: size }, () => ({ raffleId, prizeId, blockId })));
+    }
+}
+
+/** Los bloques del sorteo que ya tienen algún ganador (sorteados o a medias). */
 export async function blockIdsWithWinners(raffleId: string, executor: Executor = db): Promise<Set<string>> {
     const rows = await executor
         .selectDistinct({ id: raffleWinners.blockId })

@@ -1,6 +1,20 @@
 import type { SlotCounts } from './repository.js';
-import type { RaffleBlockRow, RafflePrizeRow, RaffleRow, RaffleSlotRow } from './schema.js';
-import type { Bloque, Ganador, Lugar, Premio, Sorteo } from './validators.js';
+import type { DrawMode, RaffleBlockRow, RafflePrizeRow, RaffleRow, RaffleSlotRow } from './schema.js';
+import type { Bloque, Ganador, Lugar, ModoBloque, Premio, Sorteo } from './validators.js';
+
+const MODE_TO_API: Record<DrawMode, ModoBloque> = {
+    completo: 'completo',
+    uno_a_uno: 'uno-a-uno',
+    cinco_a_cinco: 'cinco-a-cinco'
+};
+export const MODE_TO_DB: Record<ModoBloque, DrawMode> = {
+    completo: 'completo',
+    'uno-a-uno': 'uno_a_uno',
+    'cinco-a-cinco': 'cinco_a_cinco'
+};
+
+/** El modo del bloque como lo ve la API (`uno-a-uno`, con guiones). */
+export const toModo = (block: RaffleBlockRow): ModoBloque => MODE_TO_API[block.drawMode];
 
 export function toSorteo(raffle: RaffleRow, stats: { premios: number; lugares: number }): Sorteo {
     return {
@@ -53,7 +67,7 @@ export function toBloques(
         lugares: slots.filter((slot) => slot.blockId === block.id).map(toLugar),
         siguiente: block.id === nextId,
         ganadores: winners.get(block.id) ?? [],
-        unoAUno: block.oneByOne
+        modo: toModo(block)
     }));
 }
 

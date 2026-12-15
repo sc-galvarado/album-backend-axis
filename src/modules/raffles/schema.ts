@@ -1,4 +1,4 @@
-import { boolean, check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { eventParticipants, events } from '../core/index.js';
 
@@ -59,6 +59,9 @@ export type RafflePrizeRow = typeof rafflePrizes.$inferSelect;
 /** Estados de un bloque: `pendiente` (se puede cambiar) o `sorteado` (intocable). */
 export const blockStatus = pgEnum('raffle_block_status', ['pendiente', 'sorteado']);
 
+export const DRAW_MODES = ['completo', 'uno_a_uno', 'cinco_a_cinco'] as const;
+export type DrawMode = (typeof DRAW_MODES)[number];
+
 /** Bloques de un sorteo: conjuntos de lugares que se sortean juntos. `position` es 1..n, único por sorteo. */
 export const raffleBlocks = pgTable(
     'raffle_blocks',
@@ -70,11 +73,14 @@ export const raffleBlocks = pgTable(
         position: integer('position').notNull(),
         status: blockStatus('status').notNull().default('pendiente'),
         drawnAt: timestamp('drawn_at', { withTimezone: true }),
-        /** Un bloque 1 a 1 se sortea de a un lugar por tirada. */
-        oneByOne: boolean('one_by_one').notNull().default(false),
+        /** Cómo se sortea: todo junto (`completo`), de a un lugar (`uno_a_uno`) o de a 5 (`cinco_a_cinco`). */
+        drawMode: text('draw_mode', { enum: DRAW_MODES }).notNull().default('completo'),
         createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
     },
-    (table) => [unique('raffle_blocks_raffle_position_unique').on(table.raffleId, table.position)]
+    (table) => [
+        unique('raffle_blocks_raffle_position_unique').on(table.raffleId, table.position),
+        check('raffle_blocks_draw_mode_check', sql`${table.drawMode} in ('completo', 'uno_a_uno', 'cinco_a_cinco')`)
+    ]
 );
 
 export type RaffleBlockRow = typeof raffleBlocks.$inferSelect;

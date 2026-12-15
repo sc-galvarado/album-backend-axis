@@ -17,7 +17,8 @@ const { admin, newEvent, addPersona, addPersonas, newSorteo, sortear, sortearOk,
 
 afterAll(kit.cleanup);
 
-const setUnoAUno = (bloqueId: string, unoAUno: boolean) => admin.put(`/api/bloques/${bloqueId}/uno-a-uno`, { unoAUno });
+const setUnoAUno = (bloqueId: string, unoAUno: boolean) =>
+    admin.put(`/api/bloques/${bloqueId}/modo`, { modo: unoAUno ? 'uno-a-uno' : 'completo' });
 const winnersOf = (blockId: string) => db.select().from(raffleWinners).where(eq(raffleWinners.blockId, blockId));
 const switchOn = async (bloqueId: string): Promise<void> => {
     const res = await setUnoAUno(bloqueId, true);
@@ -38,31 +39,31 @@ async function setup(people: number) {
 
 describe('el switch', () => {
     it('pide la cookie y valida', async () => {
-        expect((await request(app).put(`/api/bloques/${randomUUID()}/uno-a-uno`).send({ unoAUno: true })).status).toBe(401);
+        expect((await request(app).put(`/api/bloques/${randomUUID()}/modo`).send({ modo: 'uno-a-uno' })).status).toBe(401);
         const bad = await setUnoAUno('no-es-uuid', true);
         expect(bad.status).toBe(400);
         expect(bodyOf<{ path: string }[]>(bad).data[0]?.path).toBe('bloqueId');
-        const body = await admin.put(`/api/bloques/${randomUUID()}/uno-a-uno`, { unoAUno: 'si' });
+        const body = await admin.put(`/api/bloques/${randomUUID()}/modo`, { modo: 'si' });
         expect(body.status).toBe(400);
-        expect(bodyOf<{ path: string }[]>(body).data[0]?.path).toBe('unoAUno');
+        expect(bodyOf<{ path: string }[]>(body).data[0]?.path).toBe('modo');
         expect((await setUnoAUno(randomUUID(), true)).status).toBe(404);
     });
 
     it('cambia el bloque, devuelve el detalle y lo muestra en detalle y tómbola', async () => {
         const { s, first, second } = await setup(4);
-        expect(first.unoAUno).toBe(false);
+        expect(first.modo).toBe('completo');
         const off = await setUnoAUno(first.id, false);
         expect(off.status).toBe(200);
-        expect(bodyOf<DetalleSorteoData>(off).data.bloques[0]?.unoAUno).toBe(false);
+        expect(bodyOf<DetalleSorteoData>(off).data.bloques[0]?.modo).toBe('completo');
         const on = await setUnoAUno(first.id, true);
-        expect(bodyOf<DetalleSorteoData>(on).data.bloques.map((b) => b.unoAUno)).toEqual([true, false]);
-        expect((await detalle(s.sorteo.id)).bloques.map((b) => b.unoAUno)).toEqual([true, false]);
+        expect(bodyOf<DetalleSorteoData>(on).data.bloques.map((b) => b.modo)).toEqual(['uno-a-uno', 'completo']);
+        expect((await detalle(s.sorteo.id)).bloques.map((b) => b.modo)).toEqual(['uno-a-uno', 'completo']);
         const t = await tombola(s.sorteo.id);
-        expect(t.bloques.map((b) => b.unoAUno)).toEqual([true, false]);
+        expect(t.bloques.map((b) => b.modo)).toEqual(['uno-a-uno', 'completo']);
         expect(t.bloques[0]?.siguientePremio).toMatchObject({ premio: { nombre: 'Premio A' }, numero: 1, total: 3 });
         expect(t.bloques[1]?.siguientePremio).toBeNull();
         expect(t.boletoMaximo).toBe(4);
-        expect(second.unoAUno).toBe(false);
+        expect(second.modo).toBe('completo');
     });
 
     it('da 409 con el sorteo cerrado y con ganadores', async () => {
@@ -196,10 +197,13 @@ describe('un bloque a medias', () => {
         expect(bodyOf<DetalleSorteoData>(order).data.bloques.map((b) => b.id)).toEqual([first.id, second.id]);
 
         // Dividir conserva el bloque a medias con sus lugares y reparte el resto.
-        const split = await admin.post(`/api/sorteos/${s.sorteo.id}/bloques/dividir`, { tamano: 1 });
+        const split = await admin.post(`/api/sorteos/${s.sorteo.id}/bloques/dividir`, {
+            escalones: [{ tamano: 1, modo: 'completo' }],
+            sobrantes: 'completo'
+        });
         expect(split.status).toBe(200);
         const after = bodyOf<DetalleSorteoData>(split).data;
-        expect(after.bloques[0]).toMatchObject({ id: first.id, estado: 'pendiente', unoAUno: true });
+        expect(after.bloques[0]).toMatchObject({ id: first.id, estado: 'pendiente', modo: 'uno-a-uno' });
         expect(after.bloques[0]?.lugares).toHaveLength(3);
         expect(after.bloques[0]?.ganadores).toHaveLength(1);
         expect(after.bloques).toHaveLength(2);

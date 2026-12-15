@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import { createCoreRouter, type CoreRouterOptions, type ImportManagerOptions } from './modules/core/index.js';
 import { isImportRequest } from './modules/core/event-participant-routes.js';
+import { isPrizeImportRequest } from './modules/raffles/index.js';
 import { createPhotosRouter } from './modules/photos/index.js';
 import { createRafflesRouter } from './modules/raffles/index.js';
 import { errorHandler } from './shared/http/error-handler.js';
@@ -33,10 +34,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
     app.use(httpLogger);
     app.use(helmet());
     app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
-    // La importación de participantes trae su propio parser (10 MB): el global la saltea.
+    // Las importaciones (participantes: 10 MB; premios: 5 MB) traen su propio parser: el global las saltea.
     const jsonParser = express.json({ limit: '1mb' });
     app.use((req, res, next) => {
-        if (isImportRequest(req.method, req.originalUrl.split('?')[0] ?? req.path)) {
+        const path = req.originalUrl.split('?')[0] ?? req.path;
+        if (isImportRequest(req.method, path) || isPrizeImportRequest(req.method, path)) {
             next();
             return;
         }

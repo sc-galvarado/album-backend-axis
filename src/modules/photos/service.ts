@@ -3,6 +3,7 @@ import { conflict, forbidden, notFound } from '../../shared/http/errors.js';
 import { pgErrorCode, PG_FOREIGN_KEY_VIOLATION } from '../../shared/db/pg-errors.js';
 import {
     getEventSlug,
+    getParticipantAuthorsWithTicket,
     requireEvent,
     resolveEventEntry,
     resolveEventEntryById,
@@ -21,6 +22,7 @@ import {
     findPhotoInEvent,
     insertPhoto,
     listPhotos,
+    listTopUploaders,
     listRecentVisible,
     setPhotoHidden,
     updatePhotoDescription
@@ -30,6 +32,8 @@ import type { PhotoRow } from './schema.js';
 import { photoPaths, removeFiles, writeFileAtomic } from './storage.js';
 import {
     MAX_MB_PER_PHOTO,
+    RANKING_SIZE,
+    type RankingFotosData,
     PRESENTATION_MAX_PHOTOS,
     PHOTO_FORMATS,
     encodeCursor,
@@ -253,6 +257,27 @@ export async function presentacionParticipante(entry: EventEntry): Promise<Prese
 /* ------------------------------- Moderación (Admin) ------------------------------- */
 
 /** Las fotos del evento para el Admin (visibles y ocultas), con cursor, el resumen del evento y el `ultimoCambio`. */
+/** El top 10 de participantes por fotos visibles (las ocultas no suman pero se informan). */
+export async function rankingFotos(eventoId: string): Promise<RankingFotosData> {
+    await requireEvent(eventoId);
+    const rows = await listTopUploaders(eventoId, RANKING_SIZE);
+    const people = await getParticipantAuthorsWithTicket(rows.map((row) => row.participantId));
+    return {
+        ranking: rows.flatMap((row, index) => {
+            const person = people.get(row.participantId);
+            if (person === undefined) return [];
+            return [
+                {
+                    posicion: index + 1,
+                    participante: { id: row.participantId, nombre: person.nombre, boleto: person.boleto },
+                    visibles: row.visibles,
+                    ocultas: row.ocultas
+                }
+            ];
+        })
+    };
+}
+
 export async function listarFotosAdmin(eventoId: string, query: ListarFotosAdminQuery): Promise<ListarFotosAdminData> {
     await requireEvent(eventoId);
     const ultimoCambio = await getLastChangeId(eventoId);

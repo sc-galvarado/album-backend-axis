@@ -87,7 +87,10 @@ export function createSorteoKit(app: Express, label: string) {
             expect(p.status).toBe(201);
             created.push(bodyOf<PremioData>(p).data.premio);
         }
-        const split = await admin.post(`/api/sorteos/${sorteo.id}/bloques/dividir`, { tamano });
+        const split = await admin.post(`/api/sorteos/${sorteo.id}/bloques/dividir`, {
+            escalones: [{ tamano, modo: 'completo' }],
+            sobrantes: 'completo'
+        });
         expect(split.status).toBe(200);
         if (estado !== 'borrador') expect((await admin.put(`/api/sorteos/${sorteo.id}/estado`, { estado })).status).toBe(200);
         return { sorteo, premios: created, detalle: bodyOf<DetalleSorteoData>(split).data };

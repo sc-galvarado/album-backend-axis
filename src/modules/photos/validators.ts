@@ -242,3 +242,20 @@ export const presentacionDataSchema = z.object({
     ultimoCambio: z.number().int().min(0)
 });
 export type PresentacionData = z.infer<typeof presentacionDataSchema>;
+
+/* ------------------------------- Feature 5, fase 5: ranking de fotos ------------------------------- */
+
+export const RANKING_SIZE = 10;
+
+/** `data` de GET /api/eventos/:eventoId/fotos/ranking: el top 10 por fotos visibles. */
+export const rankingFotosDataSchema = z.object({
+    ranking: z.array(
+        z.object({
+            posicion: z.number().int().min(1),
+            participante: z.object({ id: z.uuid(), nombre: z.string(), boleto: z.number().int().min(1) }),
+            visibles: z.number().int().min(1),
+            ocultas: z.number().int().min(0)
+        })
+    )
+});
+export type RankingFotosData = z.infer<typeof rankingFotosDataSchema>;

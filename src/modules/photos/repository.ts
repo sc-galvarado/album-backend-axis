@@ -119,6 +119,30 @@ export async function countPhotoSummary(eventId: string, executor: Tx | typeof d
     return row ?? { total: 0, visibles: 0, ocultas: 0 };
 }
 
+/**
+ * El top de participantes por fotos visibles (una sola consulta agregada; filtra por `event_id`, que cubre el índice
+ * `photos_event_created_idx`). Desempate: la última foto visible más vieja y, por último, el id (orden estable).
+ */
+export async function listTopUploaders(
+    eventId: string,
+    limit: number
+): Promise<{ participantId: string; visibles: number; ocultas: number }[]> {
+    const visibles = sql<number>`count(*) filter (where ${photos.hiddenAt} is null)`;
+    const lastVisible = sql`max(${photos.createdAt}) filter (where ${photos.hiddenAt} is null)`;
+    return db
+        .select({
+            participantId: photos.eventParticipantId,
+            visibles: visibles.mapWith(Number),
+            ocultas: sql<number>`count(*) filter (where ${photos.hiddenAt} is not null)`.mapWith(Number)
+        })
+        .from(photos)
+        .where(eq(photos.eventId, eventId))
+        .groupBy(photos.eventParticipantId)
+        .having(sql`${visibles} > 0`)
+        .orderBy(desc(visibles), asc(lastVisible), asc(photos.eventParticipantId))
+        .limit(limit);
+}
+
 /** Todas las fotos visibles del evento, de la más vieja a la más nueva (para el ZIP). */
 export async function listAllVisibleAscending(eventId: string): Promise<PhotoRow[]> {
     return db
