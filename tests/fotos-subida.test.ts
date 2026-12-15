@@ -56,7 +56,9 @@ async function persona(event?: { id: string }): Promise<Persona> {
     const identidad = newIdentidad();
     const name = `${PREFIX} Persona ${randomUUID().slice(0, 4)}`;
     // Por el servicio y no por la API: el registro tiene límite de 20 por minuto por IP.
-    const { token } = await registerParticipante({ name, identidad: formatIdentidad(identidad) });
+    // El registro ya no crea personas: la persona tiene que existir (la carga el Admin).
+    await db.insert(contacts).values({ name, identidad: formatIdentidad(identidad), origin: 'manual' });
+    const { token } = await registerParticipante({ identidad: formatIdentidad(identidad) });
     const p: Persona = { token, identidad, name };
     if (event !== undefined) {
         const add = await request(app)

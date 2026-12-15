@@ -43,36 +43,23 @@ export async function updateLastLogin(id: string, at: Date): Promise<void> {
 
 /* ------------------------------- Contactos y sesiones de dispositivo ------------------------------- */
 
-/** Lo que necesita el registro: el contacto (nuevo o existente) y el hash del token de la sesión nueva. */
-export type RegisterContactInput = { name: string; identidad: string; tokenHash: string };
+/** Lo que necesita el registro: la identidad (ya validada) y el hash del token de la sesión nueva. */
+export type RegisterContactInput = { identidad: string; tokenHash: string };
 
 /**
- * En una transacción: crea el contacto si no existe (`origin = 'registro'`) o reutiliza el existente
- * (sin tocar su nombre), y le crea una sesión de dispositivo nueva.
- * Seguro con dos registros simultáneos de la misma identidad: `INSERT … ON CONFLICT (identidad_key) DO NOTHING`
- * espera al otro insert y, si no insertó, el `SELECT` (READ COMMITTED) ya ve el contacto confirmado.
+ * Abre una sesión de dispositivo nueva para el contacto de esa identidad (se compara por `identidad_key`).
+ * `null` si la persona no existe: el registro **no crea** contactos (el nombre sale de la lista del Admin).
  */
-export async function registerContactSession(
-    input: RegisterContactInput
-): Promise<{ contact: Contact; created: boolean }> {
+export async function registerContactSession(input: RegisterContactInput): Promise<Contact | null> {
     return db.transaction(async (tx) => {
-        const [inserted] = await tx
-            .insert(contacts)
-            .values({ name: input.name, identidad: input.identidad, origin: 'registro' })
-            .onConflictDoNothing({ target: contacts.identidadKey })
-            .returning();
-
-        let contact = inserted;
-        if (contact === undefined) {
-            [contact] = await tx.select().from(contacts).where(eq(contacts.identidadKey, identidadKey(input.identidad))).limit(1);
-        }
-        if (contact === undefined) {
-            // Solo si alguien borró el contacto entre el insert y el select: lo trata el manejador de errores (500).
-            throw new Error('No se pudo crear ni encontrar el contacto del registro');
-        }
-
+        const [contact] = await tx
+            .select()
+            .from(contacts)
+            .where(eq(contacts.identidadKey, identidadKey(input.identidad)))
+            .limit(1);
+        if (contact === undefined) return null;
         await tx.insert(deviceSessions).values({ contactId: contact.id, tokenHash: input.tokenHash });
-        return { contact, created: inserted !== undefined };
+        return contact;
     });
 }
 

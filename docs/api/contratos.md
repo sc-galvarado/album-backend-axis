@@ -564,6 +564,8 @@ Nota para el formulario: como `registroBodySchema` transforma la identidad, en R
 
 ### `POST /api/participantes/registro`
 
+> **Cambió en la feature 5, fase 4** (ver esa sección, al final): el body es solo `{ identidad }` (un `name` se ignora), ya no crea personas, **no responde `201`** y una identidad que no existe da **`404`**. Lo que sigue describe la versión anterior.
+
 - **Acceso:** público (no hace falta token; si viene `X-Device-Token`, se ignora).
 - **Qué hace:** busca el contacto por la identidad normalizada.
   - Si **no existe**, lo crea (origen `registro`, estado `activo`) y responde **`201`**.
@@ -3769,3 +3771,83 @@ export const albumConfigDataSchema = z.object({
 - `POST /api/album/:slug/fotos` (una foto por request) no cuenta fotos: ya no hay `409`/`413` por cantidad, porque nunca los hubo en el servidor (el tope era solo del cliente).
 - El límite de ritmo por dispositivo (60 subidas por minuto, `UPLOAD_MAX_PER_WINDOW`) sigue: al pasarse responde `429` con `Retry-After`, y el cliente reintenta solo.
 - Esta sección reemplaza al `maxFotosPorSubida` de las secciones anteriores.
+
+
+---
+
+## Feature 5, fase 4: registro solo con identidad y "Agregar premios"
+
+### 1. `POST /api/participantes/registro` (público)
+
+El invitado **ya no escribe su nombre**: el nombre sale de la lista que cargó el Admin. El registro **no crea personas**.
+
+- **Body:** `{ identidad }`. Si llega `name` (un cliente viejo), se **ignora**: no es un error.
+
+```ts
+/** Body de POST /api/participantes/registro */
+export const registroBodySchema = z.object(
+    { identidad: identidadSchema },
+    { message: 'Enviá tu identidad.' }
+);
+```
+
+- **La persona existe** (se compara sin guiones ni espacios, ver "identidad libre"): se abre una sesión de dispositivo nueva y responde **`200`**, título `Registro listo`, mensaje `Te registraste correctamente.`, con el mismo `data` de siempre: `{ participante: { id, name, identidad }, token }`. El `name` es el guardado; no se toca. Los tokens anteriores siguen sirviendo.
+- **La persona no existe:** **`404`**, título `Identidad no encontrada`, mensaje `No encontramos tu identidad. Pedile al organizador que te agregue.`, `data: null`. No se crea nada.
+- **Ya no existe el `201`.**
+- **Errores:** `400` con `path: "identidad"` y `Escribí una identidad válida.`; con un body que no es un objeto, un solo elemento con `path: ""` y `Enviá tu identidad.`. `429` (20 por minuto por IP; **cuenta también los `404`**).
+- Los contactos viejos con origen `registro` se conservan.
+- **Mocks:** `POST` con una identidad conocida (de entrada, `0801-1997-04643` / `María López`) responde `200` con el nombre guardado y un token nuevo; con cualquier otra, `404`. Nunca `201`.
+
+Ejemplo `404`:
+
+```json
+{
+  "statusCode": 404,
+  "title": "Identidad no encontrada",
+  "message": "No encontramos tu identidad. Pedile al organizador que te agregue.",
+  "success": false,
+  "data": null
+}
+```
+
+### 2. `POST /api/bloques/:bloqueId/lugares` (Admin)
+
+Agrega varias unidades de varios premios a un bloque en un solo pedido. **Sin tope** de lugares por bloque (sirve para sumar un premio rechazado a un bloque de 10).
+
+```ts
+/** Body de POST /api/bloques/:bloqueId/lugares */
+export const agregarLugaresBodySchema = z.object({
+    premios: z
+        .array(
+            z.object({
+                premioId: z.uuid({ message: 'El id del premio no es válido.' }),
+                cantidad: z.number().int().min(1).max(500)
+            })
+        )
+        .min(1)
+        .max(100)
+        // sin premioId repetidos
+});
+```
+
+- **Reglas:** 1 a 100 elementos; `premioId` uuid y sin repetir en el body; `cantidad` entero de 1 a 500 (`400` con `path` `premios`, `premios.0.cantidad`, etc.).
+- **Una sola transacción**, con los mismos candados y reglas que mover un lugar (`PUT /api/lugares/:lugarId/bloque`).
+- **Cada premio** tiene que ser de ese sorteo (si no, `404`). Toma `cantidad` lugares **sin asignar** de ese premio y los pone en el bloque. Dentro del bloque los lugares **siguen el orden del inventario** (posición del premio y después el lugar), como siempre: así es el orden de las tiradas de un bloque 1 a 1.
+- **Respuesta:** `200`, título `Premios agregados`, mensaje `Agregamos N premios al bloque.` (N = total de lugares agregados), `data` = el **detalle completo del sorteo** (`detalleSorteoDataSchema`), como las demás operaciones de bloques.
+
+| Status | title | Cuándo |
+|---|---|---|
+| 400 | Datos inválidos | Body mal formado, `premioId` repetido o `bloqueId` inválido. |
+| 404 | Bloque no encontrado | El bloque no existe. |
+| 404 | Premio no encontrado | Algún `premioId` no es de este sorteo (no se agrega nada). |
+| 409 | El sorteo está cerrado | Sorteo `cerrado`. |
+| 409 | El bloque ya se sorteó | Bloque `sorteado`. |
+| 409 | El bloque ya empezó a sortearse | Bloque 1 a 1 con ganadores. |
+| 409 | No alcanzan los premios | `cantidad` mayor a los lugares sin asignar: `De "<nombre>" quedan N sin asignar.` No se agrega nada de ningún premio. |
+
+### Probar a mano
+
+```bash
+curl -i -H 'content-type: application/json' -d '{"identidad":"0801199704643"}' http://localhost:3000/api/participantes/registro   # 200 o 404
+curl -b cookies.txt -X POST -H 'content-type: application/json' -d '{"premios":[{"premioId":"<uuid>","cantidad":2}]}' http://localhost:3000/api/bloques/$BLOQUE/lugares
+```

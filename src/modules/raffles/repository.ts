@@ -226,6 +226,17 @@ export async function deleteSlotRow(tx: Tx, slotId: string): Promise<void> {
     await tx.delete(raffleSlots).where(eq(raffleSlots.id, slotId));
 }
 
+/** Hasta `limit` lugares sin asignar del premio, en el orden de los ids. */
+export async function listFreeSlotIds(tx: Tx, prizeId: string, limit: number): Promise<string[]> {
+    const rows = await tx
+        .select({ id: raffleSlots.id })
+        .from(raffleSlots)
+        .where(and(eq(raffleSlots.prizeId, prizeId), isNull(raffleSlots.blockId)))
+        .orderBy(asc(raffleSlots.id))
+        .limit(limit);
+    return rows.map((row) => row.id);
+}
+
 export async function setSlotsBlock(tx: Tx, slotIds: string[], blockId: string | null): Promise<void> {
     if (slotIds.length === 0) return;
     await tx.update(raffleSlots).set({ blockId }).where(inArray(raffleSlots.id, slotIds));

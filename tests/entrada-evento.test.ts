@@ -49,10 +49,10 @@ async function newEvent(eventDate = '2027-01-15'): Promise<{ id: string; slug: s
 /** Registra a una persona nueva: devuelve su token, su identidad y su id. */
 async function registrar(): Promise<{ token: string; identidad: string; id: string }> {
     const identidad = newIdentidad();
-    const res = await request(app)
-        .post('/api/participantes/registro')
-        .send({ name: `${PREFIX} Persona`, identidad });
-    expect(res.status).toBe(201);
+    // El registro ya no crea personas: la persona existe antes (la carga el Admin).
+    await db.insert(contacts).values({ name: `${PREFIX} Persona`, identidad, origin: 'manual' });
+    const res = await request(app).post('/api/participantes/registro').send({ identidad });
+    expect(res.status).toBe(200);
     const { participante, token } = bodyOf<RegistroData>(res).data;
     return { token, identidad, id: participante.id };
 }

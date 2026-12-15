@@ -84,11 +84,8 @@ export const contactNameSchema = z
 
 /** Body de POST /api/participantes/registro */
 export const registroBodySchema = z.object(
-    {
-        name: contactNameSchema,
-        identidad: identidadSchema
-    },
-    { message: 'Enviá tu nombre y tu identidad.' }
+    { identidad: identidadSchema },
+    { message: 'Enviá tu identidad.' }
 );
 export type RegistroBody = z.infer<typeof registroBodySchema>;
 

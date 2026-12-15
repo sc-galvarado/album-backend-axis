@@ -13,6 +13,7 @@ import { UnsupportedImageError } from '../../shared/images/process.js';
 import { absolutePath } from '../../shared/images/storage.js';
 import { requireAdmin } from '../core/index.js';
 import {
+    agregarLugares,
     cambiarEstado,
     cambiarUnoAUno,
     crearBloque,
@@ -60,6 +61,7 @@ import {
     premioParamsSchema,
     sorteoParamsSchema,
     unoAUnoBodySchema,
+    agregarLugaresBodySchema,
     type DetalleSorteoData,
     type PremioData,
     type PremiosData,
@@ -274,6 +276,21 @@ export function createRafflesRouter(): Router {
         async (req, res) => {
             const data = await moverLugar(req.params.lugarId, req.body.bloqueId);
             ok<DetalleSorteoData>(res, 200, 'Lugar movido', 'Guardamos el cambio.', data);
+        }
+    );
+
+    router.post(
+        '/bloques/:bloqueId/lugares',
+        validate({ params: bloqueParamsSchema, body: agregarLugaresBodySchema }),
+        async (req, res) => {
+            const { detalle, total } = await agregarLugares(req.params.bloqueId, req.body);
+            ok<DetalleSorteoData>(
+                res,
+                200,
+                'Premios agregados',
+                `Agregamos ${total} premios al bloque.`,
+                detalle
+            );
         }
     );
 

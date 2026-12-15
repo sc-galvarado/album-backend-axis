@@ -71,7 +71,9 @@ async function persona(
     name = `${PREFIX} Persona ${randomUUID().slice(0, 4)}`
 ): Promise<Persona> {
     const identidad = newIdentidad();
-    const { token } = await registerParticipante({ name, identidad: formatIdentidad(identidad) });
+    // El registro ya no crea personas: la persona tiene que existir (la carga el Admin).
+    await db.insert(contacts).values({ name, identidad: formatIdentidad(identidad), origin: 'manual' });
+    const { token } = await registerParticipante({ identidad: formatIdentidad(identidad) });
     const add = await request(app)
         .post(`/api/eventos/${event.id}/participantes`)
         .set('Cookie', adminCookie)

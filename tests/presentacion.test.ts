@@ -53,7 +53,9 @@ type Persona = { token: string; name: string };
 async function persona(event?: { id: string }): Promise<Persona> {
     const identidad = newIdentidad();
     const name = `${PREFIX} Persona ${randomUUID().slice(0, 4)}`;
-    const { token } = await registerParticipante({ name, identidad: formatIdentidad(identidad) });
+    // El registro ya no crea personas: la persona tiene que existir (la carga el Admin).
+    await db.insert(contacts).values({ name, identidad: formatIdentidad(identidad), origin: 'manual' });
+    const { token } = await registerParticipante({ identidad: formatIdentidad(identidad) });
     if (event !== undefined) {
         const add = await request(app)
             .post(`/api/eventos/${event.id}/participantes`)

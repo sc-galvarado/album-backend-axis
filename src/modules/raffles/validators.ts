@@ -99,6 +99,9 @@ export const ordenPremiosBodySchema = z.object({
     premioIds: z.array(z.uuid({ message: PRIZE_ORDER_MESSAGE }), { message: PRIZE_ORDER_MESSAGE })
 });
 
+const PRIZE_ID_MESSAGE = 'El id del premio no es válido.';
+const ADD_SLOTS_MESSAGE = 'Elegí de 1 a 100 premios distintos, con una cantidad de 1 a 500 cada uno.';
+
 /** Params de las rutas de bloques y lugares. */
 export const bloqueParamsSchema = z.object({ bloqueId: z.uuid({ message: 'El id del bloque no es válido.' }) });
 export const lugarParamsSchema = z.object({ lugarId: z.uuid({ message: 'El id del lugar no es válido.' }) });
@@ -121,6 +124,28 @@ export const ordenBloquesBodySchema = z.object({
 export const moverLugarBodySchema = z.object({
     bloqueId: z.uuid({ message: SLOT_BLOCK_MESSAGE }).nullable()
 });
+
+/** Body de POST /api/bloques/:bloqueId/lugares: varios premios, con cuántas unidades de cada uno (sin repetir premio). */
+export const agregarLugaresBodySchema = z.object({
+    premios: z
+        .array(
+            z.object({
+                premioId: z.uuid({ message: PRIZE_ID_MESSAGE }),
+                cantidad: z
+                    .number({ message: ADD_SLOTS_MESSAGE })
+                    .int({ message: ADD_SLOTS_MESSAGE })
+                    .min(1, { message: ADD_SLOTS_MESSAGE })
+                    .max(500, { message: ADD_SLOTS_MESSAGE })
+            }),
+            { message: ADD_SLOTS_MESSAGE }
+        )
+        .min(1, { message: ADD_SLOTS_MESSAGE })
+        .max(100, { message: ADD_SLOTS_MESSAGE })
+        .refine((items) => new Set(items.map((item) => item.premioId)).size === items.length, {
+            message: ADD_SLOTS_MESSAGE
+        })
+});
+export type AgregarLugaresBody = z.output<typeof agregarLugaresBodySchema>;
 
 /** El sorteo en las respuestas del Admin (un solo serializador). */
 export const sorteoSchema = z.object({

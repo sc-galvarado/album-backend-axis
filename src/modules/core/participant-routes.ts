@@ -50,20 +50,20 @@ export function createParticipantRouter(options: { registroMax?: number } = {}):
         }
     });
 
-    /** POST /api/participantes/registro — 201 contacto nuevo, 200 contacto existente. */
+    /** POST /api/participantes/registro — 200 con la persona de esa identidad; 404 si no existe (no crea personas). */
     router.post(
         '/participantes/registro',
         registroLimiter,
         validate({ body: registroBodySchema }),
         async (req, res) => {
-            const { participante, token, created } = await registerParticipante(req.body);
-            req.log.info({ contactId: participante.id, created }, 'Registro del participante');
+            const { participante, token } = await registerParticipante(req.body);
+            req.log.info({ contactId: participante.id }, 'Registro del participante');
             send(
                 res,
                 new ApiResponse<RegistroData>({
-                    statusCode: created ? 201 : 200,
+                    statusCode: 200,
                     title: 'Registro listo',
-                    message: created ? 'Te registraste correctamente.' : 'Recuperamos tu registro.',
+                    message: 'Te registraste correctamente.',
                     data: { participante, token }
                 })
             );

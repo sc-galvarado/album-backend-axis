@@ -86,18 +86,18 @@ describe('detrás del proxy (trust proxy = 1)', () => {
         return request(app)
             .post('/api/participantes/registro')
             .set('X-Forwarded-For', ip)
-            .send({ name: `Zz Proxy ${randomUUID().slice(0, 4)}`, identidad: digits });
+            .send({ identidad: digits });
     };
 
     it('el límite de registros cuenta por la IP de X-Forwarded-For', async () => {
         const app = proxied({ registroMax: 2 });
         expect([(await registro(app, '198.51.100.1')).status, (await registro(app, '198.51.100.1')).status]).toEqual([
-            201, 201
+            404, 404
         ]);
         const blocked = await registro(app, '198.51.100.1');
         expect(blocked.status).toBe(429);
         // Otra IP tiene su propio cupo.
-        expect((await registro(app, '198.51.100.2')).status).toBe(201);
+        expect((await registro(app, '198.51.100.2')).status).toBe(404);
     });
 
     it('el límite de logins fallidos cuenta por la IP de X-Forwarded-For', async () => {
@@ -112,7 +112,7 @@ describe('detrás del proxy (trust proxy = 1)', () => {
 
     it('sin trust proxy, X-Forwarded-For se ignora (todos comparten la IP del socket)', async () => {
         const app = createApp({ trustProxy: false, limits: { registroMax: 1 } });
-        expect((await registro(app, '198.51.100.30')).status).toBe(201);
+        expect((await registro(app, '198.51.100.30')).status).toBe(404);
         expect((await registro(app, '198.51.100.31')).status).toBe(429);
     });
 });

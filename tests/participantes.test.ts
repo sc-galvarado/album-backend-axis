@@ -52,6 +52,13 @@ function withDashes(digits: string): string {
     return `${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8)}`;
 }
 
+/** Una persona que ya está en el sistema (la carga el Admin): devuelve su identidad sin guiones. */
+async function crearPersona(name = 'Persona Zz'): Promise<string> {
+    const digits = newDigits();
+    await db.insert(contacts).values({ name, identidad: digits, origin: 'manual' });
+    return digits;
+}
+
 async function registrar(app: Express, body: unknown): Promise<Response> {
     return request(app)
         .post('/api/participantes/registro')
@@ -114,27 +121,21 @@ describe('identidadSchema', () => {
 });
 
 describe('POST /api/participantes/registro', () => {
-    it('registro nuevo: 201, contacto con origin registro, y solo el hash del token en la base', async () => {
-        const digits = newDigits();
-        const res = await registrar(newApp(), { name: '  María López  ', identidad: digits });
+    it('persona existente: 200, abre una sesión, conserva el nombre y solo guarda el hash del token', async () => {
+        const digits = await crearPersona('María López');
+        const before = await findContact(digits);
+        const res = await registrar(newApp(), { identidad: digits });
 
-        expect(res.status).toBe(201);
+        expect(res.status).toBe(200);
         expect(bodyOf(res)).toMatchObject({
-            statusCode: 201,
+            statusCode: 200,
             title: 'Registro listo',
             message: 'Te registraste correctamente.',
             success: true
         });
         const data = registroData(res);
-        expect(data.participante).toMatchObject({ name: 'María López', identidad: digits });
+        expect(data.participante).toEqual({ id: before[0]?.id, name: 'María López', identidad: digits });
         expect(data.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-
-        const [contact] = await findContact(digits);
-        expect(contact).toMatchObject({
-            id: data.participante.id,
-            name: 'María López',
-            origin: 'registro'
-        });
 
         const sessions = await db
             .select()
@@ -143,49 +144,56 @@ describe('POST /api/participantes/registro', () => {
         expect(sessions).toHaveLength(1);
         expect(sessions[0]?.tokenHash).toBe(createHash('sha256').update(data.token).digest('hex'));
         expect(sessions[0]?.tokenHash).not.toBe(data.token);
-    });
-
-    it('"0801199704643", "0801-1997-04643" y " 0801-1997-04643 " son el mismo contacto, con la identidad del primer registro', async () => {
-        const app = newApp();
-        const digits = newDigits();
-        const first = await registrar(app, { name: 'Ana', identidad: digits });
-        const second = await registrar(app, { name: 'Ana', identidad: withDashes(digits) });
-        const third = await registrar(app, { name: 'Ana', identidad: ` ${withDashes(digits)} ` });
-
-        expect([first.status, second.status, third.status]).toEqual([201, 200, 200]);
-        const ids = [first, second, third].map((res) => registroData(res).participante.id);
-        expect(new Set(ids).size).toBe(1);
-        expect(registroData(second).participante.identidad).toBe(digits);
         expect(await findContact(digits)).toHaveLength(1);
     });
 
-    it('registra una identidad con otro formato (01-2507-2005-00044) y la reconoce sin guiones y en minúsculas', async () => {
+    it('la misma persona escrita sin guiones, con guiones, en minúsculas o con espacios: mismo contacto', async () => {
         const app = newApp();
-        const tail = String(randomInt(10000, 99999));
-        const dashed = `01-2507-2005-${tail}`;
+        const digits = await crearPersona('Ana');
+        const responses = [
+            await registrar(app, { identidad: digits }),
+            await registrar(app, { identidad: withDashes(digits) }),
+            await registrar(app, { identidad: ` ${withDashes(digits)} ` })
+        ];
+        expect(responses.map((res) => res.status)).toEqual([200, 200, 200]);
+        const ids = responses.map((res) => registroData(res).participante.id);
+        expect(new Set(ids).size).toBe(1);
+        expect(registroData(responses[1] as Response).participante.identidad).toBe(digits);
+        expect(await findContact(digits)).toHaveLength(1);
+    });
+
+    it('una identidad con otro formato (01-2507-2005-NNNNN) se reconoce sin guiones y en minúsculas', async () => {
+        const app = newApp();
+        const dashed = `01-2507-2005-${String(randomInt(10000, 99999))}`;
         usedIdentidades.add(dashed);
         usedIdentidades.add(dashed.replaceAll('-', ''));
-        const first = await registrar(app, { name: 'Otro Documento', identidad: dashed });
-        expect(first.status).toBe(201);
+        await db.insert(contacts).values({ name: 'Otro Documento', identidad: dashed, origin: 'manual' });
+        const first = await registrar(app, { identidad: dashed });
+        expect(first.status).toBe(200);
         expect(registroData(first).participante.identidad).toBe(dashed);
-        const again = await registrar(app, { name: 'Distinto', identidad: ` ${dashed.replaceAll('-', '').toLowerCase()} ` });
+        const again = await registrar(app, { identidad: ` ${dashed.replaceAll('-', '').toLowerCase()} ` });
         expect(again.status).toBe(200);
         expect(registroData(again).participante).toEqual(registroData(first).participante);
     });
 
-    it('misma identidad con otro formato y otro nombre: 200, mismo id, nombre original, token nuevo y los dos tokens sirven', async () => {
+    it('un name en el body se ignora: no es un error y no cambia el nombre guardado', async () => {
         const app = newApp();
-        const digits = newDigits();
-        const first = registroData(await registrar(app, { name: 'Nombre Original', identidad: withDashes(digits) }));
-
+        const digits = await crearPersona('Nombre Original');
         const res = await registrar(app, { name: 'Otro Nombre', identidad: digits });
         expect(res.status).toBe(200);
-        expect(bodyOf(res)).toMatchObject({ title: 'Registro listo', message: 'Recuperamos tu registro.' });
-        const second = registroData(res);
-        expect(second.participante).toEqual(first.participante);
-        expect(second.participante.name).toBe('Nombre Original');
-        expect(second.token).not.toBe(first.token);
+        expect(registroData(res).participante.name).toBe('Nombre Original');
+        expect((await findContact(digits))[0]?.name).toBe('Nombre Original');
+        // Hasta un name inválido se ignora.
+        expect((await registrar(app, { name: 'M', identidad: digits })).status).toBe(200);
+    });
 
+    it('dos teléfonos con la misma identidad: dos tokens y los dos sirven', async () => {
+        const app = newApp();
+        const digits = await crearPersona('Doble');
+        const first = registroData(await registrar(app, { identidad: digits }));
+        const second = registroData(await registrar(app, { identidad: digits }));
+        expect(second.participante).toEqual(first.participante);
+        expect(second.token).not.toBe(first.token);
         for (const token of [first.token, second.token]) {
             const meRes = await me(app, token);
             expect(meRes.status).toBe(200);
@@ -193,28 +201,35 @@ describe('POST /api/participantes/registro', () => {
         }
     });
 
-    it('dos registros en paralelo con la misma identidad nueva: un solo contacto y ninguno da 500', async () => {
+    it('registros en paralelo de la misma persona: todos 200 y un solo contacto', async () => {
         const app = newApp();
-        const digits = newDigits();
+        const digits = await crearPersona('Paralelo');
         const responses = await Promise.all(
-            Array.from({ length: 5 }, (_, i) =>
-                registrar(app, { name: `Paralelo ${i}`, identidad: i % 2 === 0 ? digits : withDashes(digits) })
-            )
+            Array.from({ length: 5 }, (_, i) => registrar(app, { identidad: i % 2 === 0 ? digits : withDashes(digits) }))
         );
-
-        const statuses = responses.map((res) => res.status);
-        expect(statuses.filter((status) => status === 201)).toHaveLength(1);
-        expect(statuses.filter((status) => status === 200)).toHaveLength(4);
-
+        expect(responses.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
         const rows = await findContact(digits);
         expect(rows).toHaveLength(1);
-        const ids = new Set(responses.map((res) => registroData(res).participante.id));
-        expect([...ids]).toEqual([rows[0]?.id]);
+        expect(new Set(responses.map((res) => registroData(res).participante.id))).toEqual(new Set([rows[0]?.id]));
         const sessions = await db
             .select()
             .from(deviceSessions)
             .where(eq(deviceSessions.contactId, rows[0]?.id ?? ''));
         expect(sessions).toHaveLength(5);
+    });
+
+    it('identidad que no existe: 404 y no se crea ningún contacto ni sesión', async () => {
+        const digits = newDigits();
+        const res = await registrar(newApp(), { identidad: digits });
+        expect(res.status).toBe(404);
+        expect(bodyOf(res)).toEqual({
+            statusCode: 404,
+            title: 'Identidad no encontrada',
+            message: 'No encontramos tu identidad. Pedile al organizador que te agregue.',
+            success: false,
+            data: null
+        });
+        expect(await findContact(digits)).toHaveLength(0);
     });
 
     describe('400 de validación', () => {
@@ -226,7 +241,7 @@ describe('POST /api/participantes/registro', () => {
             ['vacía', ''],
             ['no es texto', 801199704643]
         ])('identidad inválida (%s): path identidad', async (_label, identidad) => {
-            const res = await registrar(newApp(), { name: 'María López', identidad });
+            const res = await registrar(newApp(), { identidad });
             expect(res.status).toBe(400);
             expect(bodyOf(res)).toEqual({
                 statusCode: 400,
@@ -237,50 +252,30 @@ describe('POST /api/participantes/registro', () => {
             });
         });
 
-        it.each([
-            ['vacío', ''],
-            ['solo espacios', '   '],
-            ['de 1 letra', 'M'],
-            ['de más de 100 caracteres', 'a'.repeat(101)]
-        ])('nombre %s: path name', async (_label, name) => {
-            const res = await registrar(newApp(), { name, identidad: newDigits() });
+        it('sin identidad (aunque venga el nombre): 400', async () => {
+            const res = await registrar(newApp(), { name: 'María López' });
             expect(res.status).toBe(400);
-            expect(bodyOf(res).data).toEqual([{ path: 'name', message: 'Escribí tu nombre.' }]);
-        });
-
-        it('los dos campos mal: un elemento por campo', async () => {
-            const res = await registrar(newApp(), { name: 'M', identidad: '0801-1997-0464.' });
-            expect(res.status).toBe(400);
-            expect(bodyOf(res).data).toEqual([
-                { path: 'name', message: 'Escribí tu nombre.' },
-                { path: 'identidad', message: 'Escribí una identidad válida.' }
-            ]);
+            expect(bodyOf<{ path: string }[]>(res).data[0]?.path).toBe('identidad');
         });
 
         it('sin body: path ""', async () => {
             const res = await request(newApp()).post('/api/participantes/registro');
             expect(res.status).toBe(400);
-            expect(bodyOf(res).data).toEqual([{ path: '', message: 'Enviá tu nombre y tu identidad.' }]);
-        });
-
-        it('no crea el contacto', async () => {
-            const digits = newDigits();
-            await registrar(newApp(), { name: 'M', identidad: digits });
-            expect(await findContact(digits)).toHaveLength(0);
+            expect(bodyOf(res).data).toEqual([{ path: '', message: 'Enviá tu identidad.' }]);
         });
     });
 
-    it(`el registro ${env.REGISTRO_MAX_POR_MINUTO + 1}.º del minuto responde 429 (cuentan todos los intentos)`, async () => {
+    it(`el registro ${env.REGISTRO_MAX_POR_MINUTO + 1}.º del minuto responde 429 (cuentan todos los intentos, también los 404)`, async () => {
         const app = newApp();
-        // Mitad exitosos, mitad fallidos: todos cuentan.
+        // Mitad exitosos, mitad inexistentes o inválidos: todos cuentan.
         for (let i = 0; i < env.REGISTRO_MAX_POR_MINUTO; i += 1) {
-            const body = i % 2 === 0 ? { name: 'Límite', identidad: newDigits() } : { name: 'L', identidad: 'x' };
+            const body = i % 3 === 0 ? { identidad: await crearPersona() } : i % 3 === 1 ? { identidad: newDigits() } : { identidad: 'x y' };
             const res = await registrar(app, body);
-            expect(res.status).toBe(i % 2 === 0 ? 201 : 400);
+            expect(res.status).toBe(i % 3 === 0 ? 200 : i % 3 === 1 ? 404 : 400);
         }
 
-        const digits = newDigits();
-        const res = await registrar(app, { name: 'Límite', identidad: digits });
+        const digits = await crearPersona();
+        const res = await registrar(app, { identidad: digits });
         expect(res.status).toBe(429);
         expect(bodyOf(res)).toEqual({
             statusCode: 429,
@@ -290,17 +285,16 @@ describe('POST /api/participantes/registro', () => {
             data: null
         });
         expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
-        expect(await findContact(digits)).toHaveLength(0);
 
         // Otra app (contador nuevo) no está limitada.
-        expect((await registrar(newApp(), { name: 'Límite', identidad: digits })).status).toBe(201);
+        expect((await registrar(newApp(), { identidad: digits })).status).toBe(200);
     });
 });
 
 describe('GET /api/participantes/me', () => {
     it('con token válido: 200 con el participante y actualiza last_seen_at', async () => {
         const app = newApp();
-        const { participante, token } = registroData(await registrar(app, { name: 'Me', identidad: newDigits() }));
+        const { participante, token } = registroData(await registrar(app, { identidad: await crearPersona('Me') }));
         const old = new Date('2020-01-01T00:00:00.000Z');
         await db.update(deviceSessions).set({ lastSeenAt: old }).where(eq(deviceSessions.contactId, participante.id));
 
@@ -336,7 +330,7 @@ describe('GET /api/participantes/me', () => {
 
     it('con el contacto borrado: 401 (sus sesiones se borran en cascada)', async () => {
         const app = newApp();
-        const { participante, token } = registroData(await registrar(app, { name: 'Borrado', identidad: newDigits() }));
+        const { participante, token } = registroData(await registrar(app, { identidad: await crearPersona('Borrado') }));
         expect((await me(app, token)).status).toBe(200);
 
         await db.delete(contacts).where(eq(contacts.id, participante.id));
@@ -368,7 +362,7 @@ describe('requireParticipant', () => {
     it('con token: 200 y deja req.participante', async () => {
         const app = newApp();
         const { participante, token } = registroData(
-            await registrar(app, { name: 'Protegido', identidad: newDigits() })
+            await registrar(app, { identidad: await crearPersona('Protegido') })
         );
 
         const res = await request(app).get('/api/__test/participante').set('X-Device-Token', token);

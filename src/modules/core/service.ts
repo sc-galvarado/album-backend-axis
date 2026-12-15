@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { logger } from '../../shared/logger.js';
+import { notFound } from '../../shared/http/errors.js';
 import { generateDeviceToken, hashDeviceToken } from './device-token.js';
 import { hashPassword, verifyPassword } from './password.js';
 import {
@@ -88,20 +89,22 @@ export async function resolveSession(session: Session): Promise<Session | null> 
 /* ---------------------------------- Participantes (registro del invitado) ---------------------------------- */
 
 /**
- * Registra al invitado: reutiliza el contacto de esa identidad (conservando su nombre) o lo crea,
- * y le abre una sesión de dispositivo nueva. `body` ya viene validado (identidad en mayúsculas, ver `identidadSchema`).
- * Devuelve el participante, el token en claro (única vez que existe fuera del request) y si el contacto es nuevo.
+ * Registra al invitado: abre una sesión de dispositivo nueva para la persona de esa identidad (conservando su nombre).
+ * No crea personas: si la identidad no existe, 404. `body` ya viene validado (ver `identidadSchema`).
+ * Devuelve el participante y el token en claro (única vez que existe fuera del request).
  */
 export async function registerParticipante(
     body: RegistroBody
-): Promise<{ participante: Participante; token: string; created: boolean }> {
+): Promise<{ participante: Participante; token: string }> {
     const { token, tokenHash } = generateDeviceToken();
-    const { contact, created } = await registerContactSession({
-        name: body.name,
-        identidad: body.identidad,
-        tokenHash
-    });
-    return { participante: { id: contact.id, name: contact.name, identidad: contact.identidad }, token, created };
+    const contact = await registerContactSession({ identidad: body.identidad, tokenHash });
+    if (contact === null) {
+        throw notFound({
+            title: 'Identidad no encontrada',
+            message: 'No encontramos tu identidad. Pedile al organizador que te agregue.'
+        });
+    }
+    return { participante: { id: contact.id, name: contact.name, identidad: contact.identidad }, token };
 }
 
 /**

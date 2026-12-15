@@ -52,15 +52,17 @@ Depende de la feature 2 (eventos y participantes), no de Fotos. Decisiones (2026
 | 4. Resultados y ganadores | `/admin/rifas/$id/resultados`: ganadores por bloque con premio y hora, inventario sin sortear y CSV. Ganadores en Participantes (filtro y marca por evento). **Repetir el sorteo de un bloque** (anula el bloque completo, sin registro; los anulados vuelven a ser elegibles), desde la pantalla de sorteo y el panel. Specs: `feature-4-fase-4-resultados*.md`. | ✅ 2026-12-13 |
 | 5. Rifa → Sorteo | Renombre completo (2026-12-12): "rifa" pasa a "sorteo" en textos, URLs (`/admin/sorteos`), endpoints (`/api/sorteos`), código y estados (`abierto`/`cerrado`, migración `0012`); la pantalla proyectada pasa a **Tómbola** (`/tombola/$sorteoId`) y "Repetir sorteo" a **Volver a sortear el bloque**. Specs: `feature-4-fase-5-sorteos*.md`. | ✅ 2026-12-13 |
 
-## Feature 5: Bloques 1 a 1, tómbola e identidad libre ✅
+## Feature 5: Bloques 1 a 1, tómbola e identidad libre
 
-Decisiones (2026-12-13 y 2026-12-14): un bloque 1 a 1 se sortea de a un premio, en el orden del bloque; la tómbola usa un rodillo de dígitos del boleto.
+Decisiones (2026-12-13, 2026-12-14 y 2026-12-15): un bloque 1 a 1 se sortea de a un premio, en el orden del bloque; la tómbola usa un rodillo de dígitos del boleto. Un bloque 5 a 5 se sortea de a 5 premios (repartidos al azar entre los 5 ganadores) con 5 filas de rodillos, y Dividir automáticamente arma los bloques en cascada.
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
 | 1. Bloque 1 a 1 | Switch "Sorteo 1 a 1" en el bloque (migración `0013`), `POST /api/bloques/:id/sortear` saca un ganador por tirada en un bloque 1 a 1, rodillo de dígitos en la tómbola. Specs: `feature-5-fase-1-uno-a-uno*.md`. | ✅ 2026-12-13 |
 | 2. Tómbola, identidad libre, QR e importación | Tómbola sin columna de bloques (`↑`/`↓`), lista de ganadores solo con los revelados (nombre y premio, sin boleto). Identidad en texto libre (letras, dígitos y guiones, 1 a 30), unicidad sin guiones ni espacios (`identidad_key`, migración `0014`). Sin QR en el detalle de la foto. El importador encuentra los encabezados en las primeras 20 filas. Specs: `feature-5-fase-2-identidad-libre*.md`. | ✅ 2026-12-14 |
 | 3. Fotos sin límite y favicon | Sin tope de fotos por vez ni por participante: se retira `MAX_PHOTOS_PER_UPLOAD` y `maxFotosPorSubida`; la cola achica de a una foto (memoria en teléfonos viejos) y sigue respetando el límite de 60 por minuto por teléfono. Favicon oficial de UNO (fondo blanco) y `site.webmanifest`. | ✅ 2026-12-14 |
+| 4. Registro con identidad y Agregar premios | El registro pide solo la identidad y no crea personas: si no existe, 404 "No encontramos tu identidad". Botón **Agregar premios** en cada bloque pendiente (`POST /api/bloques/:id/lugares`, varias unidades de varios premios de una vez). Specs: `feature-5-fase-4-registro-y-premios*.md`. | ✅ 2026-12-15 |
+| 5. Bloques 5 a 5 y dividir en cascada | Modo del bloque (Completo, 1 a 1, 5 a 5) en lugar del switch (migración `0015`, `PUT /api/bloques/:id/modo`); un 5 a 5 se sortea de a 5 premios repartidos al azar, con la última tirada más corta, y en la tómbola usa 5 filas de rodillos sin mostrar los premios antes. Dividir automáticamente en cascada: escalones de tamaño y modo, más los sobrantes. Prototipos: `docs/design/juegos-5a5/`. Specs: `feature-5-fase-5-cinco-a-cinco*.md`. | Planificada |
 
 ## Pendientes sueltos
 

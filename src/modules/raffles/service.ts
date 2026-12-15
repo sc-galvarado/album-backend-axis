@@ -30,6 +30,7 @@ import {
     insertPrize,
     insertRaffle,
     insertSlots,
+    listFreeSlotIds,
     clearBlockDraw,
     insertWinners,
     listEventWinners,
@@ -66,6 +67,7 @@ import {
     DRAW_NOT_OPEN_TITLE,
     PRIZE_ORDER_MESSAGE,
     PRIZE_PHOTO_SIDE,
+    type AgregarLugaresBody,
     type CrearSorteoBody,
     type DetalleSorteoData,
     type TombolaData,
@@ -468,6 +470,43 @@ export async function moverLugar(lugarId: string, bloqueId: string | null): Prom
         if (slot.blockId !== bloqueId) await setSlotsBlock(tx, [lugarId], bloqueId);
     });
     return detalleSorteo(first.raffleId);
+}
+
+/**
+ * Agrega a un bloque varias unidades de varios premios, tomando lugares sin asignar. Todo o nada: valida primero los
+ * premios (404) y las cantidades (409) y recién después mueve. Sin tope de lugares por bloque. Mismas reglas que
+ * `moverLugar` (sorteo cerrado, bloque sorteado o con ganadores). Dentro del bloque los lugares siguen el orden del
+ * inventario, como siempre.
+ */
+export async function agregarLugares(bloqueId: string, body: AgregarLugaresBody): Promise<{ detalle: DetalleSorteoData; total: number }> {
+    const first = await findBlock(bloqueId);
+    if (first === null) throw blockNotFound();
+    const total = await withRaffle(first.raffleId, {}, async (tx) => {
+        const block = await lockBlock(tx, bloqueId);
+        if (block === null) throw blockNotFound();
+        if (isLocked(block, await blockIdsWithWinners(first.raffleId, tx))) throw lockedError(block);
+
+        const prizes = new Map<string, RafflePrizeRow>();
+        for (const item of body.premios) {
+            const prize = await findPrize(item.premioId, tx);
+            if (prize === null || prize.raffleId !== first.raffleId) throw prizeNotFound();
+            prizes.set(item.premioId, prize);
+        }
+        const toMove: string[] = [];
+        for (const item of body.premios) {
+            const ids = await listFreeSlotIds(tx, item.premioId, item.cantidad);
+            if (ids.length < item.cantidad) {
+                throw conflict({
+                    title: 'No alcanzan los premios',
+                    message: `De "${prizes.get(item.premioId)?.name ?? ''}" quedan ${ids.length} sin asignar.`
+                });
+            }
+            toMove.push(...ids);
+        }
+        await setSlotsBlock(tx, toMove, bloqueId);
+        return toMove.length;
+    });
+    return { detalle: await detalleSorteo(first.raffleId), total };
 }
 
 /**
