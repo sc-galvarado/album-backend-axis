@@ -79,10 +79,15 @@ services:
         condition: service_healthy
     networks: [app-net]
 
-  # PostgreSQL 16 sin puerto publicado: solo lo alcanzan backend y migrator por la red del stack.
+  # PostgreSQL 16. Backend y migrator la alcanzan por la red del stack.
   postgres:
     image: postgres:16
     restart: unless-stopped
+    # ⚠️ Puerto publicado al host para acceso externo (pgAdmin/DBeaver, etc.).
+    # Queda expuesto en la IP del servidor: protegé con firewall/VPN y/o cambiá
+    # la contraseña de POSTGRES_PASSWORD. Quitá este bloque si no lo necesitás.
+    ports:
+      - '${POSTGRES_HOST_PORT:-5435}:5432'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
