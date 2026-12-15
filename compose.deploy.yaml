@@ -86,9 +86,9 @@ services:
     # ⚠️ Puerto publicado al host para acceso externo (pgAdmin/DBeaver, etc.).
     # Queda expuesto en la IP del servidor: protegé con firewall/VPN y/o cambiá
     # la contraseña de POSTGRES_PASSWORD. Quitá este bloque si no lo necesitás.
-    # El 5432 del servidor lo usa facturación electrónica: album usa el 5433.
+    # En el servidor, el 5432 lo usa facturación electrónica y el 5433 otro servicio: album usa el 5434.
     ports:
-      - '${POSTGRES_HOST_PORT:-5433}:5432'
+      - '${POSTGRES_HOST_PORT:-5434}:5432'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
