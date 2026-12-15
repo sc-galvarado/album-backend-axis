@@ -79,16 +79,13 @@ services:
         condition: service_healthy
     networks: [app-net]
 
-  # PostgreSQL 16. Backend y migrator la alcanzan por la red del stack.
+  # PostgreSQL 16. Publica su puerto en el host (por defecto 10077) para entrar a la base con un
+  # cliente (DBeaver, pgAdmin) desde la red interna. Backend y migrator usan la red del stack.
   postgres:
     image: postgres:16
     restart: unless-stopped
-    # ⚠️ Puerto publicado al host para acceso externo (pgAdmin/DBeaver, etc.).
-    # Queda expuesto en la IP del servidor: protegé con firewall/VPN y/o cambiá
-    # la contraseña de POSTGRES_PASSWORD. Quitá este bloque si no lo necesitás.
-    # En el servidor, el 5432 lo usa facturación electrónica y el 5433 otro servicio: album usa el 5434.
     ports:
-      - '${POSTGRES_HOST_PORT:-5434}:5432'
+      - '${POSTGRES_HOST_PORT:-10077}:5432'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
