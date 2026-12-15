@@ -58,7 +58,7 @@ Los push que solo cambian `docs/**` o `*.md` no despliegan (`paths-ignore`). Los
 | `album-frontend-prod` | `album-frontend` | `refs/heads/main` | `frontend` (nginx) |
 
 - El stack del backend crea la red `album-prod-net`; el del frontend se une a ella (red externa) y le pasa `/api` a `backend:3000`. **Por eso el stack del backend se crea antes que el del frontend.**
-- PostgreSQL no publica puerto. El backend publica el suyo (lo usa el runner para el health); el frontend publica el **10076**, por el que entran los usuarios.
+- PostgreSQL publica el **10077** (variable opcional `POSTGRES_HOST_PORT`), para entrar a la base con un cliente desde la red interna: host del servidor, puerto 10077, usuario `POSTGRES_USER`, base `POSTGRES_DB` y su contraseña. El backend publica el suyo (lo usa el runner para el health); el frontend publica el **10076**, por el que entran los usuarios.
 - Los datos viven en los volúmenes `pgdata` (base) y `uploads` (fotos) del stack del backend.
 - **Migrator:** corre en cada deploy, antes del backend. Si sale con error, el backend no arranca y el deploy queda en rojo: sus logs están en Portainer → Containers (con los detenidos visibles). Valida las mismas variables que el backend: un `SESSION_SECRET` de menos de 32 caracteres, por ejemplo, lo hace fallar.
 
