@@ -79,13 +79,10 @@ services:
         condition: service_healthy
     networks: [app-net]
 
-  # PostgreSQL 16. Publica su puerto en el host (por defecto 10077) para entrar a la base con un
-  # cliente (DBeaver, pgAdmin) desde la red interna. Backend y migrator usan la red del stack.
+  # PostgreSQL 16 sin puerto publicado: solo lo alcanzan backend y migrator por la red del stack.
   postgres:
     image: postgres:16
     restart: unless-stopped
-    ports:
-      - '${POSTGRES_HOST_PORT:-10077}:5432'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
