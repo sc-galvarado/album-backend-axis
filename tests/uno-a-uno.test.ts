@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { db } from '../src/db/client.js';
 import { raffleBlocks, raffleWinners } from '../src/modules/raffles/schema.js';
-import type { AnularData, DetalleSorteoData, ResultadosData } from '../src/modules/raffles/validators.js';
+import type { DetalleSorteoData, ResultadosData } from '../src/modules/raffles/validators.js';
 import { bodyOf } from './helpers.js';
 import { createSorteoKit } from './sorteo-kit.js';
 
@@ -208,26 +208,6 @@ describe('un bloque a medias', () => {
         expect(after.bloques[0]?.ganadores).toHaveLength(1);
         expect(after.bloques).toHaveLength(2);
         expect(after.bloques[1]?.lugares).toHaveLength(1);
-    });
-
-    it('anular lo devuelve a pendiente sin ganadores, y sin ganadores da 409', async () => {
-        const { s, first } = await setup(5);
-        const none = await admin.post(`/api/bloques/${first.id}/anular`);
-        expect(none.status).toBe(409);
-        await sortearOk(first.id);
-        await sortearOk(first.id);
-        const res = await admin.post(`/api/bloques/${first.id}/anular`);
-        expect(res.status, JSON.stringify(res.body)).toBe(200);
-        expect(bodyOf<AnularData>(res).data.elegibles).toBe(5);
-        expect(await winnersOf(first.id)).toHaveLength(0);
-        const d = await detalle(s.sorteo.id);
-        expect(d.bloques[0]).toMatchObject({ estado: 'pendiente', sorteadoEn: null, ganadores: [] });
-        expect(d.bloques[0]?.lugares).toHaveLength(3);
-        // Vuelve a ser editable y se sortea desde el primer lugar.
-        expect((await setUnoAUno(first.id, false)).status).toBe(200);
-        expect((await setUnoAUno(first.id, true)).status).toBe(200);
-        const r = await sortearOk(first.id);
-        expect(r.ganadores[0]).toMatchObject({ orden: 1, premio: { nombre: 'Premio A' } });
     });
 
     it('en resultados aparece con completo false y el CSV incluye sus ganadores', async () => {

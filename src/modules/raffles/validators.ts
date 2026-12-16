@@ -311,20 +311,10 @@ export const tombolaDataSchema = z.object({
 });
 export type TombolaData = z.infer<typeof tombolaDataSchema>;
 
-/* ------------------------------- Feature 4, fase 4: resultados y repetir sorteo ------------------------------- */
-
-export const NOT_DRAWN_TITLE = 'El bloque no está sorteado';
-export const NOT_DRAWN_MESSAGE = 'Solo se puede volver a sortear un bloque sorteado.';
+/* ------------------------------- Feature 4, fase 4: resultados ------------------------------- */
 
 /** Params de las rutas del evento (ganadores) y de los resultados. */
 export const eventoGanadoresParamsSchema = z.object({ eventoId: z.uuid({ message: 'El id del evento no es válido.' }) });
-
-/** `data` de POST /api/bloques/:bloqueId/anular */
-export const anularDataSchema = z.object({
-    bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
-    elegibles: z.number().int().min(0)
-});
-export type AnularData = z.infer<typeof anularDataSchema>;
 
 /** Un ganador en los resultados: suma la identidad (sirve para entregar el premio). */
 export const ganadorResultadoSchema = ganadorSchema.extend({ identidad: z.string() });

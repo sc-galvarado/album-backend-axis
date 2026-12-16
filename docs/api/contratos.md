@@ -3442,7 +3442,7 @@ Pantallas del Admin: **resultados** de un sorteo (con descarga CSV), **repetir e
 ### Reglas generales
 
 - **Todas las rutas son del Admin** (cookie; el `401` se omite). `400` de validación con `path` `bloqueId`, `sorteoId` o `eventoId`.
-- **Repetir el sorteo (`anular`)** anula el bloque **completo**: borra sus ganadores **sin dejar registro**, el bloque vuelve a `pendiente` (`sorteadoEn` null) y sus lugares siguen en él. Quienes ganaron vuelven a ser elegibles y pueden salir de nuevo. Solo con el sorteo `abierto`. Corre con los mismos bloqueos que el sorteo: un `anular` y un `sortear` del mismo bloque en paralelo se serializan y nunca hay más de un sorteo vigente. Después se sortea con `POST /api/bloques/:bloqueId/sortear` como cualquier bloque pendiente.
+- **Repetir el sorteo (`anular`)** **Retirado en la feature 6, fase 1.** Ya no existe. Antes anula el bloque **completo**: borra sus ganadores **sin dejar registro**, el bloque vuelve a `pendiente` (`sorteadoEn` null) y sus lugares siguen en él. Quienes ganaron vuelven a ser elegibles y pueden salir de nuevo. Solo con el sorteo `abierto`. Corre con los mismos bloqueos que el sorteo: un `anular` y un `sortear` del mismo bloque en paralelo se serializan y nunca hay más de un sorteo vigente. Después se sortea con `POST /api/bloques/:bloqueId/sortear` como cualquier bloque pendiente.
 - **Totales de resultados:** `premios` = lugares del sorteo; `sorteados` = lugares en bloques sorteados; `sinSortear` = `premios - sorteados`; `ganadores` = ganadores del sorteo (igual a `sorteados`).
 - **`sinSortear`:** los lugares que no están en un bloque sorteado (en bloques pendientes o sin asignar), agrupados por premio en el orden del inventario.
 - **Identidad:** `identidad` (documento del participante) solo viaja en los resultados del Admin y en el CSV.
@@ -3453,7 +3453,7 @@ Pantallas del Admin: **resultados** de un sorteo (con descarga CSV), **repetir e
 Copiados textual de `src/modules/raffles/validators.ts` (sección "Feature 4, fase 4"). `ganadorSchema` es el de la fase 3.
 
 ```ts
-/** `data` de POST /api/bloques/:bloqueId/anular */
+/** (RETIRADO en la feature 6, fase 1) `data` de POST /api/bloques/:bloqueId/anular */
 export const anularDataSchema = z.object({
     bloque: z.object({ id: z.uuid(), numero: z.number().int().min(1) }),
     elegibles: z.number().int().min(0)
@@ -3510,6 +3510,8 @@ export const ganadoresEventoDataSchema = z.object({
 
 #### `POST /api/bloques/:bloqueId/anular` (sin body)
 
+**Retirado en la feature 6, fase 1:** la ruta ya no existe (responde `404` de ruta inexistente). Lo de abajo queda solo como historia.
+
 `200` `Sorteo anulado` / `Anulamos el sorteo del bloque <numero>.` con `data` = `anularDataSchema` (`elegibles` = los elegibles del evento ya con los anulados de vuelta).
 
 ```json
@@ -3565,11 +3567,11 @@ export const ganadoresEventoDataSchema = z.object({
 | Status | `title` | `message` | Cuándo | `data` |
 |---|---|---|---|---|
 | 400 | `Datos inválidos` | `Revisa los campos marcados.` | Id que no es uuid. | `[{ path, message }]` |
-| 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `anular` con `bloqueId` inexistente. | `null` |
+| 404 | `Bloque no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | (RETIRADO) `anular` con `bloqueId` inexistente. | `null` |
 | 404 | `Sorteo no encontrado` | `Puede que lo hayan eliminado. Actualizá la lista.` | `resultados` / `resultados.csv` con `sorteoId` inexistente. | `null` |
 | 404 | `Evento no encontrado` | (el de Core) | `ganadores` con `eventoId` inexistente. | `null` |
-| 409 | `El sorteo no está abierto` | `Abrilo para sortear.` | `anular` con el sorteo en `borrador` o `cerrado`. | `null` |
-| 409 | `El bloque no está sorteado` | `Solo se puede volver a sortear un bloque sorteado.` | `anular` un bloque pendiente (también el segundo de dos `anular` en paralelo). | `null` |
+| 409 | `El sorteo no está abierto` | `Abrilo para sortear.` | (RETIRADO) `anular` con el sorteo en `borrador` o `cerrado`. | `null` |
+| 409 | `El bloque no está sorteado` | `Solo se puede volver a sortear un bloque sorteado.` | (RETIRADO) `anular` un bloque pendiente (también el segundo de dos `anular` en paralelo). | `null` |
 
 ### Datos de prueba y modo mocks
 
@@ -3598,7 +3600,7 @@ Un bloque con el switch **1 a 1** se sortea **de a un premio por tirada**. Módu
 - **Switch:** `bloque.unoAUno` (por defecto `false`). Se cambia con `PUT /api/bloques/:bloqueId/uno-a-uno` mientras el bloque **no tiene ganadores**.
 - **Tirada 1 a 1** (`POST /api/bloques/:bloqueId/sortear` sobre un bloque 1 a 1): saca **un** ganador para el **siguiente lugar sin ganador** del bloque, en el orden del inventario (posición del premio y después el lugar; es el mismo orden en que `lugares` y `premios` del bloque se ven). El ganador sale por `crypto.randomInt` entre los elegibles de ese momento; alcanza con **uno**. `orden` del ganador = 1, 2, 3… (tirada). Cada tirada es su propia transacción, con los mismos bloqueos que el sorteo normal. Al sortear el último lugar el bloque pasa a `sorteado` (`sorteadoEn` con la fecha de esa tirada); mientras tanto sigue `pendiente`.
 - **Bloque a medias** (1 a 1 con ganadores y lugares sin ganador): queda bloqueado igual que uno sorteado: no se le mueven ni quitan lugares (`PUT /api/lugares/:lugarId/bloque` desde o hacia él), no se borra, no se reordena (los bloques con ganadores van primero y en su orden; los demás después), no entra en "dividir automáticamente" (se conserva con sus lugares) y no se cambia el switch. Esas operaciones dan `409`. No se puede eliminar un premio con lugares en un bloque con ganadores.
-- **Anular** (`POST /api/bloques/:bloqueId/anular`) también funciona con un bloque a medias: borra todos sus ganadores y lo deja `pendiente`. El `409` sale solo si el bloque no tiene ganadores.
+- **Anular** (`POST /api/bloques/:bloqueId/anular`, **retirado en la feature 6, fase 1**) también funciona con un bloque a medias: borra todos sus ganadores y lo deja `pendiente`. El `409` sale solo si el bloque no tiene ganadores.
 - **Detalle (`bloques[]`) y tómbola:** cada bloque suma `unoAUno`. En un bloque a medias, `estado` es `pendiente`, `sorteadoEn` es `null` y `ganadores` trae los que ya salieron.
 - **Tómbola:** cada bloque suma `siguientePremio`: para un bloque 1 a 1 **no terminado** es el próximo lugar a sortear; para cualquier otro es `null`. `numero` es el de la tirada (1..`total`) y `total` los lugares del bloque. `premiosPorSortear` descuenta los lugares ya sorteados de bloques a medias. `premios` del bloque sigue listando todos los lugares del bloque.
 - **Resultados:** un bloque a medias aparece en `bloques` con los ganadores que ya tiene, `completo: false` y `sorteadoEn: null`. Los demás tienen `completo: true`. `sinSortear` y `totales` cuentan solo los lugares sin ganador. El CSV incluye esos ganadores (columna `sorteado`: la fecha de la tirada de cada uno).
@@ -3668,11 +3670,11 @@ Diferencias con el sorteo normal: `ganadores` trae **un** elemento (el de esta t
 | 404 | Bloque no encontrado | El bloque no existe. |
 | 409 | El sorteo está cerrado | `PUT uno-a-uno` con el sorteo `cerrado` (como las demás operaciones de bloques). |
 | 409 | El bloque ya empezó a sortearse | `PUT uno-a-uno` con un bloque con ganadores (`message`: `El bloque ya empezó a sortearse.`). También: mover o quitar lugares, eliminar o dividir sobre un bloque a medias. |
-| 409 | El sorteo no está abierto | `sortear` / `anular` con el sorteo no `abierto`. |
+| 409 | El sorteo no está abierto | `sortear` (y `anular`, retirado en la feature 6 fase 1) con el sorteo no `abierto`. |
 | 409 | El bloque ya se sorteó | `sortear` un bloque `sorteado`. |
 | 409 | El bloque está vacío | `sortear` un bloque sin lugares. |
 | 409 | No hay elegibles | Tirada 1 a 1 sin participantes elegibles (`message`: `No quedan participantes elegibles.`). |
-| 409 | El bloque no está sorteado | `anular` un bloque sin ganadores. |
+| 409 | El bloque no está sorteado | (RETIRADO, feature 6 fase 1) `anular` un bloque sin ganadores. |
 
 ### Datos de prueba y modo mocks
 
@@ -3689,7 +3691,7 @@ curl -b cookies.txt -X PUT localhost:3000/api/bloques/$BLOQUE/uno-a-uno -H 'Cont
 curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/sortear
 # Tómbola: bloques[].unoAUno y bloques[].siguientePremio
 curl -b cookies.txt localhost:3000/api/sorteos/$SORTEO/tombola
-# Bloque a medias: anular y resultados (completo: false)
+# (RETIRADO, feature 6 fase 1: la ruta anular da 404) Bloque a medias: anular y resultados (completo: false)
 curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/anular
 curl -b cookies.txt localhost:3000/api/sorteos/$SORTEO/resultados
 ```
@@ -4078,3 +4080,19 @@ export const rankingFotosDataSchema = z.object({
 **Tiempo real:** no hay evento SSE nuevo. La moderación vuelve a pedir el ranking cuando llegan los eventos SSE que ya existen (`GET /api/eventos/:eventoId/fotos/eventos`: foto nueva, oculta, visible o eliminada).
 
 Probar a mano: `curl -b cookies.txt localhost:3000/api/eventos/$EVENTO/fotos/ranking`
+
+---
+
+## Feature 6, fase 1: sin volver a sortear
+
+Se retira **"Volver a sortear el bloque"**. Un bloque sorteado queda firme: sus ganadores no se borran ni el bloque vuelve a `pendiente`.
+
+### Cambios
+
+- **Se retira** `POST /api/bloques/:bloqueId/anular`, con su schema `anularDataSchema` / `AnularData` y sus errores (`409 El bloque no está sorteado`, y el `409 El sorteo no está abierto` y `404 Bloque no encontrado` que salían de esa ruta). Sin la ruta, el pedido responde el `404` de ruta inexistente de siempre, sin aviso especial.
+- **No cambia nada más.** `POST /api/bloques/:bloqueId/sortear`, `GET /api/sorteos/:sorteoId/tombola` (incluidos `premios` de cada bloque y `siguientePremio`), `resultados`, el CSV y los ganadores del evento siguen igual. No hay migraciones.
+- La sección "Feature 4, fase 4" conserva el endpoint y su schema marcados como retirados.
+
+### Probar a mano
+
+`curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/anular` responde `404` y el bloque sigue `sorteado`.

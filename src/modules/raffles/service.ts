@@ -31,7 +31,6 @@ import {
     insertRaffle,
     insertSlots,
     listFreeSlotIds,
-    clearBlockDraw,
     insertWinners,
     listEventWinners,
     listBlocks,
@@ -62,8 +61,6 @@ import {
     BLOCK_ORDER_MESSAGE,
     BLOCK_STARTED_MESSAGE,
     BLOCK_STARTED_TITLE,
-    NOT_DRAWN_MESSAGE,
-    NOT_DRAWN_TITLE,
     DRAW_NOT_OPEN_MESSAGE,
     DRAW_NOT_OPEN_TITLE,
     PRIZE_ORDER_MESSAGE,
@@ -80,7 +77,6 @@ import {
     type CrearSorteoBody,
     type DetalleSorteoData,
     type TombolaData,
-    type AnularData,
     type GanadoresEventoData,
     type ResultadosData,
     type SortearData,
@@ -1011,36 +1007,6 @@ export async function datosDeTombola(raffleId: string): Promise<TombolaData> {
         ganadoresTotal: [...byBlock.values()].reduce((sum, list) => sum + list.length, 0),
         bloques
     };
-}
-
-/**
- * Repite el sorteo de un bloque (también uno a medias): borra sus ganadores (sin registro) y lo deja pendiente. Mismos bloqueos y en el mismo
- * orden que el sorteo (evento, sorteo, bloque), así un `anular` y un `sortear` del mismo bloque se serializan.
- */
-export async function anularSorteo(bloqueId: string): Promise<AnularData> {
-    const first = await findBlock(bloqueId);
-    if (first === null) throw blockNotFound();
-    const raffleRef = await findRaffle(first.raffleId);
-    if (raffleRef === null) throw blockNotFound();
-
-    return db.transaction(async (tx) => {
-        await lockEventDraws(tx, raffleRef.eventId);
-        const raffle = await lockRaffle(tx, raffleRef.id);
-        if (raffle === null) throw blockNotFound();
-        const block = await lockBlock(tx, bloqueId);
-        if (block === null) throw blockNotFound();
-        if (raffle.status !== 'abierto') throw raffleNotOpen();
-        if (block.status !== 'sorteado' && !(await blockIdsWithWinners(raffle.id, tx)).has(bloqueId)) {
-            throw conflict({ title: NOT_DRAWN_TITLE, message: NOT_DRAWN_MESSAGE });
-        }
-
-        await clearBlockDraw(tx, bloqueId);
-        const blocks = await listBlocks(raffle.id, tx);
-        return {
-            bloque: { id: bloqueId, numero: blocks.findIndex((row) => row.id === bloqueId) + 1 },
-            elegibles: (await listElegibles(raffle.eventId, tx)).length
-        };
-    });
 }
 
 /* ------------------------------- Resultados ------------------------------- */

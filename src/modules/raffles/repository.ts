@@ -406,12 +406,6 @@ export async function raffleHasWinners(tx: Tx, raffleId: string): Promise<boolea
     return row !== undefined;
 }
 
-/** Borra los ganadores del bloque y lo deja pendiente (sin `drawn_at`). Los lugares siguen en el bloque. */
-export async function clearBlockDraw(tx: Tx, blockId: string): Promise<void> {
-    await tx.delete(raffleWinners).where(eq(raffleWinners.blockId, blockId));
-    await tx.update(raffleBlocks).set({ status: 'pendiente', drawnAt: null }).where(eq(raffleBlocks.id, blockId));
-}
-
 export type EventWinnerRow = {
     eventParticipantId: string;
     drawOrder: number;

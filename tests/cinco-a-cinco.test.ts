@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { db } from '../src/db/client.js';
 import { raffleBlocks, raffleWinners } from '../src/modules/raffles/schema.js';
-import type { AnularData, DetalleSorteoData, ResultadosData } from '../src/modules/raffles/validators.js';
+import type { DetalleSorteoData, ResultadosData } from '../src/modules/raffles/validators.js';
 import { bodyOf } from './helpers.js';
 import { createSorteoKit } from './sorteo-kit.js';
 
@@ -252,21 +252,6 @@ describe('un bloque 5 a 5 a medias', () => {
         expect(after.bloques[0]?.lugares).toHaveLength(7);
         expect(after.bloques[0]?.ganadores).toHaveLength(5);
         expect(after.bloques.slice(1).map((b) => b.lugares.length)).toEqual([2, 1]);
-    });
-
-    it('anular lo devuelve a pendiente sin ganadores y se vuelve a sortear desde el principio', async () => {
-        const { s, block } = await setup(14);
-        expect((await admin.post(`/api/bloques/${block.id}/anular`)).status).toBe(409);
-        await sortearOk(block.id);
-        await sortearOk(block.id);
-        const res = await admin.post(`/api/bloques/${block.id}/anular`);
-        expect(res.status, JSON.stringify(res.body)).toBe(200);
-        expect(bodyOf<AnularData>(res).data.elegibles).toBe(14);
-        expect(await winnersOf(block.id)).toHaveLength(0);
-        const d = await detalle(s.sorteo.id);
-        expect(d.bloques[0]).toMatchObject({ estado: 'pendiente', sorteadoEn: null, ganadores: [], modo: 'cinco-a-cinco' });
-        expect((await tombola(s.sorteo.id)).bloques[0]?.siguienteTirada).toEqual({ numero: 1, total: 3, cantidad: 5 });
-        expect((await sortearOk(block.id)).ganadores.map((g) => g.orden)).toEqual([1, 2, 3, 4, 5]);
     });
 
     it('en resultados aparece con completo false y después completo true', async () => {

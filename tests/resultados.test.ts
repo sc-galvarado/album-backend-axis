@@ -7,22 +7,20 @@ import { db } from '../src/db/client.js';
 import { contacts, eventParticipants } from '../src/modules/core/schema.js';
 import { raffleBlocks, raffleWinners } from '../src/modules/raffles/schema.js';
 import type {
-    AnularData,
     GanadoresEventoData,
     ResultadosData
 } from '../src/modules/raffles/validators.js';
 import { bodyOf } from './helpers.js';
 import { createSorteoKit } from './sorteo-kit.js';
 
-/** Resultados y repetir el sorteo de un bloque (feature 4, fase 4). */
+/** Resultados (feature 4, fase 4). */
 
 const app = createApp();
 const kit = createSorteoKit(app, 'r');
-const { admin, newEvent, addPersona, addPersonas, newSorteo, sortear, sortearOk, detalle } = kit;
+const { admin, newEvent, addPersona, addPersonas, newSorteo, sortearOk, detalle } = kit;
 
 afterAll(kit.cleanup);
 
-const anular = (bloqueId: string) => admin.post(`/api/bloques/${bloqueId}/anular`);
 const winnersOf = (blockId: string) => db.select().from(raffleWinners).where(eq(raffleWinners.blockId, blockId));
 const resultados = async (sorteoId: string) => {
     const res = await admin.get(`/api/sorteos/${sorteoId}/resultados`);
@@ -33,79 +31,29 @@ const resultados = async (sorteoId: string) => {
 describe('sin cookie', () => {
     it('da 401', async () => {
         const id = randomUUID();
-        expect((await request(app).post(`/api/bloques/${id}/anular`)).status).toBe(401);
         expect((await request(app).get(`/api/sorteos/${id}/resultados`)).status).toBe(401);
         expect((await request(app).get(`/api/sorteos/${id}/resultados.csv`)).status).toBe(401);
         expect((await request(app).get(`/api/eventos/${id}/ganadores`)).status).toBe(401);
     });
 });
 
-describe('anular', () => {
-    it('borra los ganadores, deja el bloque pendiente y los anulados vuelven a ser elegibles', async () => {
+describe('volver a sortear (retirado)', () => {
+    it('POST /api/bloques/:id/anular da 404 y el bloque sigue sorteado con sus ganadores', async () => {
         const eventId = await newEvent();
         await addPersonas(eventId, 3);
         const r = await newSorteo(eventId, [['Premio uno', 3]], 3);
         const id = r.detalle.bloques[0]?.id ?? '';
-        const drawn = await sortearOk(id);
-        expect(drawn.elegibles).toBe(0);
-
-        const res = await anular(id);
-        expect(res.status, JSON.stringify(res.body)).toBe(200);
-        const body = bodyOf<AnularData>(res);
-        expect(body.title).toBe('Sorteo anulado');
-        expect(body.data).toEqual({ bloque: { id, numero: 1 }, elegibles: 3 });
-        expect(await winnersOf(id)).toHaveLength(0);
-        const [row] = await db.select().from(raffleBlocks).where(eq(raffleBlocks.id, id));
-        expect(row).toMatchObject({ status: 'pendiente', drawnAt: null });
-        const d = await detalle(r.sorteo.id);
-        expect(d.bloques[0]).toMatchObject({ estado: 'pendiente', sorteadoEn: null, ganadores: [], siguiente: true });
-        expect(d.bloques[0]?.lugares).toHaveLength(3);
-
-        // Los anulados pueden volver a salir: con 3 elegibles y 3 lugares salen los mismos 3.
-        const again = await sortearOk(id);
-        expect(again.ganadores.map((g) => g.boleto).sort()).toEqual(drawn.ganadores.map((g) => g.boleto).sort());
-    });
-
-    it('los 409: sorteo no abierto, bloque pendiente y segundo anular', async () => {
-        const eventId = await newEvent();
-        await addPersonas(eventId, 3);
-        const r = await newSorteo(eventId, [['Premio uno', 1]], 1);
-        const id = r.detalle.bloques[0]?.id ?? '';
-        const pending = await anular(id);
-        expect(pending.status).toBe(409);
-        expect(bodyOf(pending).title).toBe('El bloque no está sorteado');
         await sortearOk(id);
 
-        expect((await admin.put(`/api/sorteos/${r.sorteo.id}/estado`, { estado: 'cerrado' })).status).toBe(200);
-        const closed = await anular(id);
-        expect(closed.status).toBe(409);
-        expect(bodyOf(closed)).toMatchObject({ title: 'El sorteo no está abierto', message: 'Abrilo para sortear.' });
-        expect(await winnersOf(id)).toHaveLength(1);
-
-        expect((await admin.put(`/api/sorteos/${r.sorteo.id}/estado`, { estado: 'abierto' })).status).toBe(200);
-        expect((await anular(id)).status).toBe(200);
-        expect((await anular(id)).status).toBe(409);
-        expect((await anular(randomUUID())).status).toBe(404);
-        expect((await admin.post('/api/bloques/no-es-uuid/anular')).status).toBe(400);
-    });
-
-    it('anular y sortear en paralelo dejan un estado consistente (a lo sumo un sorteo vigente)', async () => {
-        for (let round = 0; round < 3; round += 1) {
-            const eventId = await newEvent();
-            await addPersonas(eventId, 4);
-            const r = await newSorteo(eventId, [['Premio uno', 2]], 2);
-            const id = r.detalle.bloques[0]?.id ?? '';
-            await sortearOk(id);
-            const [a, s] = await Promise.all([anular(id), sortear(id)]);
-            // Anular siempre sale bien (el bloque estaba sorteado); sortear va antes (409) o después (200).
-            expect(a.status).toBe(200);
-            expect([200, 409]).toContain(s.status);
-            const winners = await winnersOf(id);
-            const [row] = await db.select().from(raffleBlocks).where(eq(raffleBlocks.id, id));
-            if (row?.status === 'sorteado') expect(winners).toHaveLength(2);
-            else expect(winners).toHaveLength(0);
-            expect(new Set(winners.map((w) => w.eventParticipantId)).size).toBe(winners.length);
-        }
+        const res = await admin.post(`/api/bloques/${id}/anular`);
+        expect(res.status).toBe(404);
+        expect(await winnersOf(id)).toHaveLength(3);
+        const [row] = await db.select().from(raffleBlocks).where(eq(raffleBlocks.id, id));
+        expect(row?.status).toBe('sorteado');
+        expect(row?.drawnAt).not.toBeNull();
+        const d = await detalle(r.sorteo.id);
+        expect(d.bloques[0]).toMatchObject({ estado: 'sorteado' });
+        expect(d.bloques[0]?.ganadores).toHaveLength(3);
     });
 });
 

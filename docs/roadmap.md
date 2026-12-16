@@ -64,6 +64,14 @@ Decisiones (2026-12-13, 2026-12-14 y 2026-12-15): un bloque 1 a 1 se sortea de a
 | 4. Registro con identidad y Agregar premios | El registro pide solo la identidad y no crea personas: si no existe, 404 "No encontramos tu identidad". Botón **Agregar premios** en cada bloque pendiente (`POST /api/bloques/:id/lugares`, varias unidades de varios premios de una vez). Specs: `feature-5-fase-4-registro-y-premios*.md`. | ✅ 2026-12-15 |
 | 5. Bloques 5 a 5, dividir en cascada e importar premios | Modo del bloque (Completo, 1 a 1, 5 a 5) en lugar del switch (migración `0015`, `PUT /api/bloques/:id/modo`); un 5 a 5 se sortea de a 5 premios repartidos al azar, con la última tirada más corta, y en la tómbola usa 5 filas de rodillos sin mostrar los premios antes. Dividir automáticamente en cascada: escalones de tamaño y modo, más los sobrantes. Importar premios desde un Excel con una hoja por bloque (Cantidad y Descripción), solo con el sorteo sin premios. Top 10 de los que más fotos subieron en la moderación (`GET /api/eventos/:id/fotos/ranking`). Prototipos: `docs/design/juegos-5a5/` y `docs/design/dividir-cascada.html`. Specs: `feature-5-fase-5-cinco-a-cinco*.md`. | ✅ 2026-12-15 |
 
+## Feature 6: Tómbola para la noche del evento
+
+Después de la feature 5, en producción con los sorteos reales de la cena.
+
+| Fase | Qué incluye | Estado |
+|---|---|---|
+| 1. Premios ocultos, sin volver a sortear y bloque en turno | La tómbola no muestra los premios antes de su ganador en ningún modo (el bombo y el rodillo los mostraban). Se retira "Volver a sortear el bloque" (tómbola, panel y `POST /api/bloques/:id/anular`). Aviso `Bloque N en turno` antes de la primera tirada de cada bloque. Specs: `feature-6-fase-1-tombola-en-turno*.md`. | ✅ 2026-12-16 |
+
 ## Pendientes sueltos
 
 - **GitHub (lo hace el usuario):** activar la protección de la rama `main`; borrar los secretos viejos `HEALTH_URL` (en los dos repos) y `WEBHOOK_URL_FRONTEND`, y el environment `prod` del frontend.

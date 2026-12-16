@@ -18,7 +18,6 @@ import {
     cambiarModo,
     crearBloque,
     crearPremio,
-    anularSorteo,
     crearSorteo,
     datosDeTombola,
     detalleSorteo,
@@ -68,7 +67,6 @@ import {
     type PremioData,
     type PremiosData,
     type SorteoData,
-    type AnularData,
     type GanadoresEventoData,
     type ResultadosData,
     type SorteosData,
@@ -355,12 +353,7 @@ export function createRafflesRouter(): Router {
         ok<TombolaData>(res, 200, 'Tómbola', 'Datos de la tómbola.', await datosDeTombola(req.params.sorteoId));
     });
 
-    /* ------------------------------- Resultados y repetir sorteo (fase 4) ------------------------------- */
-
-    router.post('/bloques/:bloqueId/anular', validate({ params: bloqueParamsSchema }), async (req, res) => {
-        const data = await anularSorteo(req.params.bloqueId);
-        ok<AnularData>(res, 200, 'Sorteo anulado', `Anulamos el sorteo del bloque ${data.bloque.numero}.`, data);
-    });
+    /* ------------------------------- Resultados (fase 4) ------------------------------- */
 
     router.get('/sorteos/:sorteoId/resultados', validate({ params: sorteoParamsSchema }), async (req, res) => {
         ok<ResultadosData>(res, 200, 'Resultados', 'Resultados del sorteo.', await resultadosDeSorteo(req.params.sorteoId));
