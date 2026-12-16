@@ -144,7 +144,8 @@ describe('sortear un bloque 1 a 1', () => {
     });
 
     it('los bloques normales no cambian: sin terminado ni restantes', async () => {
-        const { second, s } = await setup(5);
+        const { first, second, s } = await setup(5);
+        for (let i = 0; i < 3; i += 1) await sortearOk(first.id);
         const r = await sortearOk(second.id);
         expect(r.ganadores).toHaveLength(1);
         expect(r).not.toHaveProperty('terminado');

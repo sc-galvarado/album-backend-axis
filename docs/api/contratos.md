@@ -4096,3 +4096,29 @@ Se retira **"Volver a sortear el bloque"**. Un bloque sorteado queda firme: sus 
 ### Probar a mano
 
 `curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE/anular` responde `404` y el bloque sigue `sorteado`.
+
+---
+
+## Feature 6, fase 3: bloques en orden
+
+Los bloques de un sorteo se sortean **en orden**: solo se puede sortear el **bloque en turno**.
+
+### Regla del bloque en turno
+
+Es el **primer bloque `pendiente` con al menos un lugar**, según la posición del bloque (la del ▲▼ del panel, calculada al momento de sortear). Un bloque 1 a 1 o 5 a 5 a medias sigue `pendiente`, así que sigue en turno hasta su última tirada. Un bloque pendiente sin lugares se saltea. Si no hay ninguno, no hay bloque en turno. Una sola función del backend decide el turno, y la usan los dos puntos de abajo.
+
+### Cambios
+
+- **`POST /api/bloques/:bloqueId/sortear`** (todos los modos y cada tirada): si el bloque es `pendiente`, tiene lugares y no es el bloque en turno, responde:
+
+| Status | title | message | data |
+|---|---|---|---|
+| 409 | `Todavía no es su turno` | `Primero sorteá el Bloque N.` (N = número del bloque en turno, el mismo `numero` que muestran el panel y la tómbola) | `null` |
+
+  Se chequea dentro de la misma transacción y con los mismos candados del sorteo, así que dos pedidos en paralelo no se saltean el orden. Prioridad entre errores (sin cambios salvo el nuevo): sorteo no abierto, bloque ya sorteado, bloque vacío (`El bloque está vacío`), **Todavía no es su turno**, y después los de elegibles y demás.
+- **`GET /api/sorteos/:sorteoId/tombola`:** `bloques[].siguiente` es `true` solo en el bloque en turno, con la misma regla (antes tomaba el primer pendiente aunque estuviera vacío). El resto de la respuesta no cambia.
+- No hay schemas nuevos ni migraciones. El panel (▲▼ y detalle del sorteo) no cambia.
+
+### Probar a mano
+
+Con los bloques 1, 2 y 3 pendientes: `curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE2/sortear` responde `409` `Primero sorteá el Bloque 1.`; sortear el 1 funciona y después el 2 queda en turno.

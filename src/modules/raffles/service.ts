@@ -736,6 +736,20 @@ async function ganadoresPorBloque(raffleId: string): Promise<Map<string, Ganador
 }
 
 /**
+ * El bloque en turno de un sorteo: el primer bloque `pendiente` con al menos un lugar, por posición (`blocks` ya viene
+ * ordenado). Un bloque 1 a 1 o 5 a 5 a medias sigue pendiente, así que sigue en turno. Es la única regla del turno.
+ */
+function bloqueEnTurno(
+    blocks: RaffleBlockRow[],
+    slots: RaffleSlotRow[]
+): { block: RaffleBlockRow; numero: number } | null {
+    const withSlots = new Set(slots.map((slot) => slot.blockId));
+    const index = blocks.findIndex((block) => block.status === 'pendiente' && withSlots.has(block.id));
+    const block = blocks[index];
+    return block === undefined ? null : { block, numero: index + 1 };
+}
+
+/**
  * Sortea un bloque completo en una sola transacción: elige N elegibles al azar (N = lugares del bloque), reparte al
  * azar los premios del bloque entre ellos y deja el bloque sorteado. Bloqueos: el evento, el sorteo y el bloque.
  */
@@ -754,9 +768,14 @@ export async function sortearBloque(bloqueId: string): Promise<SortearData> {
         if (raffle.status !== 'abierto') throw raffleNotOpen();
         if (block.status === 'sorteado') throw blockDrawn();
 
-        const slots = (await listSlots(raffle.id, tx)).filter((slot) => slot.blockId === bloqueId);
+        const raffleSlots = await listSlots(raffle.id, tx);
+        const slots = raffleSlots.filter((slot) => slot.blockId === bloqueId);
         if (slots.length === 0) {
             throw conflict({ title: 'El bloque está vacío', message: 'Agregá lugares al bloque antes de sortearlo.' });
+        }
+        const turno = bloqueEnTurno(await listBlocks(raffle.id, tx), raffleSlots);
+        if (turno !== null && turno.block.id !== bloqueId) {
+            throw conflict({ title: 'Todavía no es su turno', message: `Primero sorteá el Bloque ${turno.numero}.` });
         }
         if (block.drawMode === 'uno_a_uno') return sortearUnoAUno(tx, raffle, block, slots);
         if (block.drawMode === 'cinco_a_cinco') return sortearCincoACinco(tx, raffle, block, slots);
@@ -947,7 +966,7 @@ export async function datosDeTombola(raffleId: string): Promise<TombolaData> {
         listWinners(raffleId)
     ]);
     const prizeById = new Map(prizes.map((prize) => [prize.id, prize]));
-    const nextId = blocks.find((block) => block.status === 'pendiente')?.id;
+    const nextId = bloqueEnTurno(blocks, slots)?.block.id;
     const wonSlots = new Set(winnersRaw.map((winner) => winner.slotId));
     const bloques = blocks.map((block, index) => {
         const grouped = new Map<string, number>();
