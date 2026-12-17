@@ -133,5 +133,5 @@ jobs:
             echo "Esperando... (uptime='${uptime:-sin respuesta}', ${elapsed}s)"
             sleep 15
           done
-          echo "::error::El backend no quedó vivo en ${HEALTH_TIMEOUT_SECONDS}s. Revisar los logs del backend en Portainer (migraciones y arranque)."
+          echo "::error::El backend no quedó vivo en ${HEALTH_TIMEOUT_SECONDS}s. Revisar logs de migrator y backend en Portainer."
           exit 1

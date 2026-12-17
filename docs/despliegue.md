@@ -15,7 +15,7 @@ Hay un solo ambiente en el servidor: producción. Lo demás se prueba en local (
 | `<WORKFLOW>` | `.github/workflows/ci-cd.yml` | `.github/workflows/ci-cd.yml` |
 | `<COMPOSE_FILE>` | `compose.deploy.yaml` | `compose.deploy.yaml` |
 | `<ENV_EXAMPLE>` | `.env.deploy.example` | `.env.deploy.example` |
-| `<SERVICIOS>` | `backend` | `frontend` |
+| `<SERVICIOS>` | `backend`, `migrator` | `frontend` |
 | `<HEALTH_URL>` | `http://backend:3000/api/health/live` | `http://frontend:8080/version.json` |
 | `<RUNNER_LABEL>` | `portainer` | `portainer` |
 | `<ENVIRONMENT>` | `production` | `production` |
@@ -56,13 +56,13 @@ Los push que solo cambian `docs/**` o `*.md` no despliegan (`paths-ignore`). Los
 
 | Stack de Portainer | Repo | Reference | Servicios |
 |---|---|---|---|
-| `axis-backend-prod` | `album-backend` | `refs/heads/main` | `postgres`, `backend` (aplica las migraciones al arrancar) |
+| `axis-backend-prod` | `album-backend` | `refs/heads/main` | `postgres`, `migrator` (corre las migraciones y termina), `backend` |
 | `axis-frontend-prod` | `album-frontend` | `refs/heads/main` | `frontend` (nginx) |
 
 - El stack del backend crea la red `axis-prod-net`; el del frontend se une a ella (red externa) y le pasa `/api` a `backend:3000`. **Por eso el stack del backend se crea antes que el del frontend.**
 - PostgreSQL publica el **5436** (variable opcional `POSTGRES_HOST_PORT`), para entrar a la base con un cliente desde la red interna: host del servidor, puerto 5436, usuario `POSTGRES_USER`, base `POSTGRES_DB` y su contraseña. **La contraseña es la que tenía `POSTGRES_PASSWORD` cuando se creó el volumen:** cambiar la variable después no la cambia en la base, y el migrator falla. Para cambiarla, primero `\password` desde `psql` en la consola del contenedor y después la variable. El backend publica el suyo (lo usa el runner para el health); el frontend publica el **10077**, por el que entran los usuarios.
 - Los datos viven en los volúmenes `pgdata` (base) y `uploads` (fotos) del stack del backend.
-- **Migraciones:** no hay servicio migrator. Cada vez que arranca, el contenedor del backend aplica las migraciones pendientes (`node dist/db/migrate.js`) y recién después levanta el servidor. Si la migración falla, el contenedor sale con error, Docker lo reintenta y el deploy queda en rojo: los logs están en Portainer → Containers → `backend`.
+- **Migrator:** corre en cada deploy, antes del backend. Si sale con error, el backend no arranca y el deploy queda en rojo: sus logs están en Portainer → Containers (con los detenidos visibles). Valida las mismas variables que el backend: un `SESSION_SECRET` de menos de 32 caracteres, por ejemplo, lo hace fallar.
 
 ## Puesta en marcha (una sola vez)
 
@@ -162,6 +162,7 @@ En **cada repo**:
 | `ADMIN_INITIAL_PASSWORD` | Sí (mínimo 8) | clave fuerte |
 | `LOG_LEVEL` | No (`info`) | `info` |
 | `REGISTRO_MAX_POR_MINUTO` | No (`20`) | `300` antes de un evento (muchos teléfonos salen por la misma IP pública) |
+| `SEED` | No (`false`) | `false`, siempre |
 
 - `PUBLIC_BASE_URL` es la URL a la que apuntan los QR: la del **frontend**.
 - `POSTGRES_PASSWORD` solo con letras, números, `-` y `_` (va dentro de una URL de conexión).
@@ -196,7 +197,7 @@ La presentación pide que la pantalla no se apague (`wakeLock`), lo que solo fun
 | Probar un cambio | En `dev`, en local: `pnpm dev`, `pnpm test` (y `pnpm test:e2e` en el frontend). |
 | Publicar | PR de `dev` a `main` (corren `test` y `docker`) → merge → se despliega en producción. |
 | Ver el estado de un deploy | Actions → `ci-cd` → job `deploy`. |
-| Falló el deploy del backend | Portainer → stack → logs de `backend` (migración rota, arranque, variables faltantes). |
+| Falló el deploy del backend | Portainer → stack → logs de `migrator` (migración rota) y de `backend` (arranque, variables faltantes). |
 | Falló el deploy del frontend | Logs de `frontend`. Si `/version.json` es nuevo pero `/api/health/live` falla, el backend está caído o la red `axis-prod-net` no existe. |
 | Redesplegar sin cambios | Portainer → stack → **Pull and redeploy**. |
 | Rotar un webhook | Regenerarlo en Portainer y actualizar el secreto `PORTAINER_WEBHOOK_URL` del environment `production`. |

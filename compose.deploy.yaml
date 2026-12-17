@@ -9,7 +9,7 @@
 # Axis comparte el servidor con el álbum de UNO: red, imágenes y puertos llevan nombres propios.
 name: axis-backend-${APP_ENV:?Falta APP_ENV (pruebas o prod)}
 
-# Variables del backend (valida todas al arrancar).
+# Configuración compartida por backend y migrator (los dos validan todas las variables al arrancar).
 x-backend-env: &backend-env
   NODE_ENV: production
   APP_ENV: ${APP_ENV:?Falta APP_ENV (pruebas o prod)}
@@ -26,9 +26,6 @@ x-backend-env: &backend-env
   REGISTRO_MAX_POR_MINUTO: ${REGISTRO_MAX_POR_MINUTO:-20}
 
 services:
-  # Sin servicio migrator: el contenedor aplica las migraciones pendientes al arrancar (CMD del
-  # Dockerfile) y recién después levanta el servidor. Si la migración falla, el contenedor sale con
-  # error y Docker lo reintenta: ver sus logs en Portainer.
   backend:
     build:
       context: .
@@ -44,6 +41,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
     networks: [app-net]
     # El servidor espera hasta 10 s a que terminen los requests en curso al apagarse.
     stop_grace_period: 15s
@@ -60,7 +59,28 @@ services:
       start_period: 20s
       retries: 3
 
-  # PostgreSQL 16. El backend la alcanza por la red del stack.
+  # Corre las migraciones (y los seeds si SEED=true) una vez por deploy y termina.
+  # El backend no arranca hasta que termina bien: si falla, ver sus logs en Portainer
+  # (Containers, con los detenidos visibles). Valida las mismas variables que el backend.
+  migrator:
+    build:
+      context: .
+      target: build # stage con dev deps (tsx, drizzle)
+    image: axis-backend-migrator:${APP_ENV:?Falta APP_ENV (pruebas o prod)}
+    pull_policy: build
+    platform: linux/amd64
+    restart: 'no'
+    # $$SEED = variable del contenedor (la resuelve el shell, no Portainer/compose).
+    command: sh -c "pnpm db:migrate && if [ \"$$SEED\" = \"true\" ]; then pnpm seed; fi"
+    environment:
+      <<: *backend-env
+      SEED: ${SEED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [app-net]
+
+  # PostgreSQL 16. Backend y migrator la alcanzan por la red del stack.
   postgres:
     image: postgres:16
     restart: unless-stopped
