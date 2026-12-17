@@ -28,7 +28,7 @@ Plataforma para eventos internos de UNO: álbum de fotos en tiempo real y rifas.
 
 ## En esta máquina
 - **Node 22 por el PATH** en cada comando: `export PATH="/c/Users/galvarado/AppData/Local/nvm/v22.22.0:$PATH";` (ahí está pnpm). Nunca `nvm use`: el Node global (18) lo usan otros proyectos. Scripts: `pnpm typecheck`, `pnpm lint`, `pnpm test` (sin `-s`).
-- **PostgreSQL de album:** contenedor `album-backend-postgres`, puerto **5433** (`docker compose up -d` en este repo), con las bases `album_dev` y `album_test`. El 5432 y los contenedores de otros proyectos no se tocan.
+- **PostgreSQL de Axis:** contenedor `axis-postgres`, puerto **5434** (`docker compose up -d` en este repo, proyecto de compose `album-backend-axis`), con las bases `axis_dev` y `axis_test` (usuario y clave `axis`). pgAdmin en http://localhost:5051. El 5432, el 5433 (`album-backend-postgres`, del álbum de UNO) y los contenedores de otros proyectos no se tocan.
 - **Puertos:** backend en 3000 (`pnpm dev`) y frontend en 5173. Al terminar, se apaga el árbol del proceso (los watchers reinician al hijo).
 - **e2e del login:** `E2E_ADMIN_USERNAME` y `E2E_ADMIN_PASSWORD` salen de `ADMIN_INITIAL_*` del `.env` del backend. No se escriben en el código ni se muestran. Límites del backend: 5 logins fallidos y 20 registros por minuto por IP.
 

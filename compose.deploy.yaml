@@ -1,14 +1,15 @@
 # Stack del backend en Portainer: el mismo archivo para pruebas y producción (los dos desde main).
 # Lo que cambia entre ambientes son las variables del stack (ver .env.deploy.example).
-# Stacks: album-backend-pruebas y album-backend-prod. Este stack crea la red album-${APP_ENV}-net,
+# Stacks: axis-backend-pruebas y axis-backend-prod. Este stack crea la red axis-${APP_ENV}-net,
 # a la que se une el stack del frontend del mismo ambiente: se levanta ANTES que el del frontend.
 # Contrato con el frontend: docs/api/contratos.md#fase-2-despliegue.
 
 # Igual al nombre del stack de Portainer (que lo pisa con el suyo). Evita que un `docker compose`
-# sin -p use el proyecto `album-backend` del docker-compose.yml de desarrollo.
-name: album-backend-${APP_ENV:?Falta APP_ENV (pruebas o prod)}
+# sin -p use el proyecto `album-backend-axis` del docker-compose.yml de desarrollo.
+# Axis comparte el servidor con el álbum de UNO: red, imágenes y puertos llevan nombres propios.
+name: axis-backend-${APP_ENV:?Falta APP_ENV (pruebas o prod)}
 
-# Configuración compartida por backend y migrator (los dos validan todas las variables al arrancar).
+# Variables del backend (valida todas al arrancar).
 x-backend-env: &backend-env
   NODE_ENV: production
   APP_ENV: ${APP_ENV:?Falta APP_ENV (pruebas o prod)}
@@ -25,10 +26,13 @@ x-backend-env: &backend-env
   REGISTRO_MAX_POR_MINUTO: ${REGISTRO_MAX_POR_MINUTO:-20}
 
 services:
+  # Sin servicio migrator: el contenedor aplica las migraciones pendientes al arrancar (CMD del
+  # Dockerfile) y recién después levanta el servidor. Si la migración falla, el contenedor sale con
+  # error y Docker lo reintenta: ver sus logs en Portainer.
   backend:
     build:
       context: .
-    image: album-backend:${APP_ENV:?Falta APP_ENV (pruebas o prod)}
+    image: axis-backend:${APP_ENV:?Falta APP_ENV (pruebas o prod)}
     pull_policy: build # fuerza el rebuild en cada redeploy (Compose >= 2.17)
     platform: linux/amd64
     restart: unless-stopped
@@ -40,8 +44,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      migrator:
-        condition: service_completed_successfully
     networks: [app-net]
     # El servidor espera hasta 10 s a que terminen los requests en curso al apagarse.
     stop_grace_period: 15s
@@ -58,28 +60,7 @@ services:
       start_period: 20s
       retries: 3
 
-  # Corre las migraciones (y los seeds si SEED=true) una vez por deploy y termina.
-  # El backend no arranca hasta que termina bien: si falla, ver sus logs en Portainer
-  # (Containers, con los detenidos visibles). Valida las mismas variables que el backend.
-  migrator:
-    build:
-      context: .
-      target: build # stage con dev deps (tsx, drizzle)
-    image: album-backend-migrator:${APP_ENV:?Falta APP_ENV (pruebas o prod)}
-    pull_policy: build
-    platform: linux/amd64
-    restart: 'no'
-    # $$SEED = variable del contenedor (la resuelve el shell, no Portainer/compose).
-    command: sh -c "pnpm db:migrate && if [ \"$$SEED\" = \"true\" ]; then pnpm seed; fi"
-    environment:
-      <<: *backend-env
-      SEED: ${SEED:-false}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks: [app-net]
-
-  # PostgreSQL 16. Backend y migrator la alcanzan por la red del stack.
+  # PostgreSQL 16. El backend la alcanza por la red del stack.
   postgres:
     image: postgres:16
     restart: unless-stopped
@@ -87,7 +68,7 @@ services:
     # Queda expuesto en la IP del servidor: protegé con firewall/VPN y/o cambiá
     # la contraseña de POSTGRES_PASSWORD. Quitá este bloque si no lo necesitás.
     ports:
-      - '${POSTGRES_HOST_PORT:-5435}:5432'
+      - '${POSTGRES_HOST_PORT:-5436}:5432'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
@@ -113,5 +94,5 @@ volumes:
 networks:
   app-net:
     # Nombre fijo: el stack del frontend del mismo ambiente se une como red externa.
-    name: album-${APP_ENV:?Falta APP_ENV (pruebas o prod)}-net
+    name: axis-${APP_ENV:?Falta APP_ENV (pruebas o prod)}-net
     driver: bridge

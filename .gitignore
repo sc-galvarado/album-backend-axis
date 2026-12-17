@@ -4,6 +4,7 @@ coverage/
 
 # Variables de entorno: solo se commitea el ejemplo y la configuración de pruebas.
 .env*
+.env.production
 !.env.example
 !.env.deploy.example
 !.env.test

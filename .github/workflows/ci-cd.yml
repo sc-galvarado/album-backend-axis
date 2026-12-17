@@ -30,13 +30,13 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: album
-          POSTGRES_PASSWORD: album
-          POSTGRES_DB: album_test
+          POSTGRES_USER: axis
+          POSTGRES_PASSWORD: axis
+          POSTGRES_DB: axis_test
         ports:
-          - 5433:5432
+          - 5434:5432
         options: >-
-          --health-cmd "pg_isready -U album -d album_test"
+          --health-cmd "pg_isready -U axis -d axis_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -90,7 +90,7 @@ jobs:
     timeout-minutes: 25
     env:
       PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_URL }}
-      # Por la red interna album-prod-net (el runner está unido a ella):
+      # Por la red interna axis-prod-net (el runner está unido a ella):
       # http://backend:3000/api/health/live. Desde un contenedor, la IP del servidor no responde.
       HEALTH_URL: ${{ vars.HEALTH_URL }}
       PORTAINER_TLS_INSECURE: ${{ vars.PORTAINER_TLS_INSECURE }}
@@ -133,5 +133,5 @@ jobs:
             echo "Esperando... (uptime='${uptime:-sin respuesta}', ${elapsed}s)"
             sleep 15
           done
-          echo "::error::El backend no quedó vivo en ${HEALTH_TIMEOUT_SECONDS}s. Revisar logs de migrator y backend en Portainer."
+          echo "::error::El backend no quedó vivo en ${HEALTH_TIMEOUT_SECONDS}s. Revisar los logs del backend en Portainer (migraciones y arranque)."
           exit 1

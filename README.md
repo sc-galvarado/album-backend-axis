@@ -105,28 +105,28 @@ pnpm db:migrate      # aplica las migraciones pendientes a la base de DATABASE_U
 pnpm db:studio       # abre Drizzle Studio
 ```
 
-Las migraciones **no** se aplican solas al arrancar el servidor: se corren con `pnpm db:migrate` (en el deploy, el servicio `migrator`). `pnpm test` aplica las migraciones a la base de pruebas antes de correr.
+Las migraciones **no** se aplican solas al arrancar el servidor: se corren con `pnpm db:migrate` (en el deploy, el contenedor del backend las aplica al arrancar). `pnpm test` aplica las migraciones a la base de pruebas antes de correr.
 
 ## Scripts
 
-| Script                                          | Qué hace                                                                                      |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                      | Servidor en modo watch (tsx), con `.env` y logs legibles (pino-pretty).                       |
-| `pnpm build`                                    | Compila a `dist/` con `tsc`.                                                                  |
-| `pnpm start`                                    | Corre `dist/server.js` (con `.env` si existe).                                                |
-| `pnpm typecheck`                                | Chequeo de tipos sin emitir.                                                                  |
-| `pnpm lint`                                     | ESLint (flat config + typescript-eslint).                                                     |
-| `pnpm format`                                   | Prettier sobre todo el repo.                                                                  |
-| `pnpm test`                                     | Pruebas con vitest + supertest contra la base de pruebas (necesita `docker compose up -d`).   |
-| `pnpm db:generate` / `db:migrate` / `db:studio` | Ver "Migraciones".                                                                            |
-| `pnpm seed`                                     | Datos de prueba (por ahora no hay). En el deploy lo corre el `migrator` solo con `SEED=true`. |
+| Script                                          | Qué hace                                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                      | Servidor en modo watch (tsx), con `.env` y logs legibles (pino-pretty).                     |
+| `pnpm build`                                    | Compila a `dist/` con `tsc`.                                                                |
+| `pnpm start`                                    | Corre `dist/server.js` (con `.env` si existe).                                              |
+| `pnpm typecheck`                                | Chequeo de tipos sin emitir.                                                                |
+| `pnpm lint`                                     | ESLint (flat config + typescript-eslint).                                                   |
+| `pnpm format`                                   | Prettier sobre todo el repo.                                                                |
+| `pnpm test`                                     | Pruebas con vitest + supertest contra la base de pruebas (necesita `docker compose up -d`). |
+| `pnpm db:generate` / `db:migrate` / `db:studio` | Ver "Migraciones".                                                                          |
+| `pnpm seed`                                     | Datos de prueba (por ahora no hay). En el deploy no se corre.                               |
 
 ## Detrás de un proxy con HTTPS
 
-En producción la app se publica en `https://momentos-que-nos-unen.uno-ca.com`. La cadena es:
+En producción la app se publica en `http://10.253.7.199:10077` (o el dominio de Axis, cuando se defina). La cadena es:
 
 ```
-teléfono --HTTPS--> proxy de TI --> nginx del frontend (:10076) --> backend (:3000)
+teléfono --HTTPS--> proxy de TI --> nginx del frontend (:10077) --> backend (:3000)
 ```
 
 - El **proxy de TI** termina el HTTPS. El nginx del frontend acepta `X-Forwarded-For` y `X-Forwarded-Proto` **solo del proxy de TI** y se los pasa al backend con un único valor: la IP real del teléfono y `https`.
@@ -138,9 +138,9 @@ teléfono --HTTPS--> proxy de TI --> nginx del frontend (:10076) --> backend (:3
 
 Producción se despliega sola desde `main` con GitHub Actions → runner self-hosted → webhook de Portainer, según la guía de despliegue de la empresa (`dev` se prueba en local; el CI no corre sobre ella). Archivos:
 
-- `Dockerfile`: multi-stage. El stage `build` lo usa el servicio `migrator`; el final corre `node dist/server.js` con el usuario `node` y `HEALTHCHECK` a `/api/health/live`.
-- `compose.deploy.yaml`: el stack de Portainer (`postgres`, `migrator`, `backend`), el mismo para los dos ambientes. Crea la red `album-<APP_ENV>-net` que usa el frontend.
-- `.env.deploy.example`: las variables del stack `album-backend-prod`.
+- `Dockerfile`: multi-stage. El final aplica las migraciones (`node dist/db/migrate.js`) y corre `node dist/server.js` con el usuario `node` y `HEALTHCHECK` a `/api/health/live`.
+- `compose.deploy.yaml`: el stack de Portainer (`postgres`, `backend`), el mismo para los dos ambientes. Crea la red `axis-<APP_ENV>-net` que usa el frontend.
+- `.env.deploy.example`: las variables del stack `axis-backend-prod`.
 - `.github/workflows/ci-cd.yml`: pruebas y build de Docker en cada PR a `main`; en cada push a `main`, el job `deploy` (environment `production`).
 
 El contrato con el nginx del frontend está en `docs/api/contratos.md` ("Fase 2: despliegue") y la puesta en marcha y la operación, en `docs/despliegue.md`.
