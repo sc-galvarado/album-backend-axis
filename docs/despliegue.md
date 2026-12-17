@@ -4,7 +4,7 @@ Runbook para poner en marcha y operar **producción**. Sigue la guía de desplie
 
 Hay un solo ambiente en el servidor: producción. Lo demás se prueba en local (rama `dev`).
 
-> **Axis comparte el servidor con el álbum de UNO.** Por eso todo lo de Axis lleva nombre y puerto propios: stacks `axis-backend-prod` y `axis-frontend-prod`, red `axis-prod-net`, imágenes `axis-*`, frontend en el **10077**, backend en el **10078** y PostgreSQL en el **5436**. UNO sigue con los suyos (`album-*`, 10076, 5435) y no se toca.
+> **Axis comparte el servidor con el álbum de UNO.** Por eso todo lo de Axis lleva nombre y puerto propios: stacks `axis-backend-prod` y `axis-frontend-prod`, red `axis-prod-net`, imágenes `axis-*`, frontend en el **10077** y PostgreSQL en el **5436**; el backend no publica puerto (solo la red interna). UNO sigue con los suyos (`album-*`, 10076, 5435) y no se toca.
 
 ## Valores de este proyecto
 
@@ -26,7 +26,6 @@ Por completar:
 | Dato | Valor |
 |---|---|
 | Host de Portainer | `<https://host:9443>` |
-| Puerto publicado del backend (`BACKEND_HOST_PORT`) | **`10078`** |
 | Puerto publicado del frontend (`FRONTEND_HOST_PORT`) | **`10077`** |
 | URL pública del frontend (`PUBLIC_BASE_URL`) | `http://<host>:10077` o el dominio que se defina |
 
@@ -60,7 +59,7 @@ Los push que solo cambian `docs/**` o `*.md` no despliegan (`paths-ignore`). Los
 | `axis-frontend-prod` | `album-frontend` | `refs/heads/main` | `frontend` (nginx) |
 
 - El stack del backend crea la red `axis-prod-net`; el del frontend se une a ella (red externa) y le pasa `/api` a `backend:3000`. **Por eso el stack del backend se crea antes que el del frontend.**
-- PostgreSQL publica el **5436** (variable opcional `POSTGRES_HOST_PORT`), para entrar a la base con un cliente desde la red interna: host del servidor, puerto 5436, usuario `POSTGRES_USER`, base `POSTGRES_DB` y su contraseña. **La contraseña es la que tenía `POSTGRES_PASSWORD` cuando se creó el volumen:** cambiar la variable después no la cambia en la base, y el migrator falla. Para cambiarla, primero `\password` desde `psql` en la consola del contenedor y después la variable. El backend publica el suyo (lo usa el runner para el health); el frontend publica el **10077**, por el que entran los usuarios.
+- PostgreSQL publica el **5436** (variable opcional `POSTGRES_HOST_PORT`), para entrar a la base con un cliente desde la red interna: host del servidor, puerto 5436, usuario `POSTGRES_USER`, base `POSTGRES_DB` y su contraseña. **La contraseña es la que tenía `POSTGRES_PASSWORD` cuando se creó el volumen:** cambiar la variable después no la cambia en la base, y el migrator falla. Para cambiarla, primero `\password` desde `psql` en la consola del contenedor y después la variable. El backend no publica puerto: el nginx del frontend y el runner lo alcanzan por la red interna (`backend:3000`). El frontend publica el **10077**, por el que entran los usuarios.
 - Los datos viven en los volúmenes `pgdata` (base) y `uploads` (fotos) del stack del backend.
 - **Migrator:** corre en cada deploy, antes del backend. Si sale con error, el backend no arranca y el deploy queda en rojo: sus logs están en Portainer → Containers (con los detenidos visibles). Valida las mismas variables que el backend: un `SESSION_SECRET` de menos de 32 caracteres, por ejemplo, lo hace fallar.
 
@@ -151,7 +150,6 @@ En **cada repo**:
 | Variable | Obligatoria | Valor |
 |---|---|---|
 | `APP_ENV` | Sí | `prod` |
-| `BACKEND_HOST_PORT` | Sí | `10078` |
 | `POSTGRES_USER` | Sí | `axis` |
 | `POSTGRES_PASSWORD` | Sí | clave fuerte |
 | `POSTGRES_DB` | Sí | `axis_prod` |

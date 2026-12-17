@@ -33,8 +33,7 @@ services:
     pull_policy: build # fuerza el rebuild en cada redeploy (Compose >= 2.17)
     platform: linux/amd64
     restart: unless-stopped
-    ports:
-      - '${BACKEND_HOST_PORT:?Falta BACKEND_HOST_PORT (puerto del host para el backend)}:3000'
+    # Sin puerto publicado: se llega por la red del stack (nginx del frontend y runner: backend:3000).
     environment: *backend-env
     volumes:
       - uploads:/app/uploads

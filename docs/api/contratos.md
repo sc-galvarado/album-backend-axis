@@ -179,7 +179,7 @@ Ningún otro valor es válido: el backend no arranca con otro (`APP_ENV: Tiene q
 - **La crea el stack del backend** (red `app-net` con `name: album-${APP_ENV}-net`). El stack del frontend la declara `external: true` con el mismo nombre. Por eso el stack del backend de un ambiente se levanta **antes** que el del frontend.
 - En esa red, el backend es **`backend:3000`** (nombre del servicio de compose y puerto interno; HTTP, sin TLS). El upstream por defecto del nginx es `http://backend:3000`.
 - `postgres` y `migrator` también están en esa red, pero el frontend no les habla. PostgreSQL no publica puerto en el host.
-- El backend publica `${BACKEND_HOST_PORT}:3000` en el host solo para el health del deploy (runner) y diagnóstico. Los usuarios entran siempre por el frontend.
+- El backend no publica puerto en el host (Axis): el health del deploy (runner) y el nginx del frontend lo alcanzan por la red interna (`backend:3000`). Los usuarios entran siempre por el frontend.
 
 ### Proxy de `/api` (nginx → backend)
 
