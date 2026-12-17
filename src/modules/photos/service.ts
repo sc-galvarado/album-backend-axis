@@ -69,6 +69,8 @@ async function existingOrConflict(existing: PhotoRow, entry: EventEntry): Promis
     throw conflict({ title: 'ID de subida repetido', message: 'Generá un ID nuevo para esta foto.' });
 }
 
+const eventFinalized = (message: string) => conflict({ title: 'Evento finalizado', message });
+
 export type SubirFotoInput = {
     contactId: string;
     slug: string;
@@ -88,6 +90,8 @@ export async function subirFoto(input: SubirFotoInput): Promise<{ foto: Foto; cr
 
     const known = await findPhotoByUploadId(uploadId);
     if (known !== null) return { foto: await existingOrConflict(known, entry), created: false };
+    // Va después del reintento: una foto ya guardada se devuelve aunque el evento se haya finalizado.
+    if (entry.evento.finalizadoEn !== null) throw eventFinalized('Este evento ya terminó: no se pueden subir más fotos.');
 
     const processed = await processPhoto(input.file);
     const photoId = randomUUID();
@@ -141,6 +145,7 @@ export async function subirFoto(input: SubirFotoInput): Promise<{ foto: Foto; cr
 /** Edita la descripción: solo el autor (403 si no), 404 si la foto no está en ese evento o está oculta. Publica `foto-actualizada`. */
 export async function editarDescripcion(entry: EventEntry, fotoId: string, descripcion: string | null): Promise<Foto> {
     if (!isUuid(fotoId)) throw photoNotFound();
+    if (entry.evento.finalizadoEn !== null) throw eventFinalized('Este evento ya terminó: no se pueden editar las fotos.');
     const found = await findPhotoInEvent(entry.eventId, fotoId);
     if (found === null || found.hiddenAt !== null) throw photoNotFound();
     if (found.eventParticipantId !== entry.participantId) {

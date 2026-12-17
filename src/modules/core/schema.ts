@@ -89,6 +89,8 @@ export const events = pgTable('events', {
     slug: text('slug').notNull().unique(),
     /** Contador de boletos del evento: el último número asignado. Nunca baja (los números no se reutilizan). */
     lastTicketNumber: integer('last_ticket_number').notNull().default(0),
+    /** Cuándo el Admin finalizó el evento (ya no se suben fotos). `null` = abierto. Se puede reabrir. */
+    finalizedAt: timestamp('finalized_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
         .notNull()

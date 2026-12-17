@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { ApiResponse } from '../../shared/http/api-response.js';
 import { send } from '../../shared/http/send.js';
 import { validate } from '../../shared/http/validate.js';
-import { crearEvento, editarEvento, eliminarEvento, generarQr, listarEventos, obtenerEvento } from './event-service.js';
+import { crearEvento, editarEvento, eliminarEvento, finalizarEvento, generarQr, listarEventos, obtenerEvento, reabrirEvento } from './event-service.js';
 import { requireAdmin } from './require-admin.js';
 import {
     crearEventoBodySchema,
@@ -76,6 +76,32 @@ export function createEventRouter(): Router {
             );
         }
     );
+
+    router.post('/eventos/:id/finalizar', validate({ params: eventoIdParamsSchema }), async (req, res) => {
+        const evento = await finalizarEvento(req.params.id);
+        send(
+            res,
+            new ApiResponse<EventoData>({
+                statusCode: 200,
+                title: 'Evento finalizado',
+                message: 'Ya no se pueden subir fotos.',
+                data: { evento }
+            })
+        );
+    });
+
+    router.post('/eventos/:id/reabrir', validate({ params: eventoIdParamsSchema }), async (req, res) => {
+        const evento = await reabrirEvento(req.params.id);
+        send(
+            res,
+            new ApiResponse<EventoData>({
+                statusCode: 200,
+                title: 'Evento reabierto',
+                message: 'Ya se pueden subir fotos otra vez.',
+                data: { evento }
+            })
+        );
+    });
 
     router.delete('/eventos/:id', validate({ params: eventoIdParamsSchema }), async (req, res) => {
         await eliminarEvento(req.params.id);

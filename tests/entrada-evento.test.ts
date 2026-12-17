@@ -136,6 +136,7 @@ describe('GET /api/participantes/me/eventos', () => {
             name: expect.stringContaining(PREFIX) as string,
             description: null,
             eventDate: '2027-01-15',
+            finalizadoEn: null,
             boleto: mia.boleto
         });
         expect(mia.boleto).toBe(2);
@@ -187,6 +188,7 @@ describe('GET /api/participantes/me/eventos/:slug', () => {
             'boleto',
             'description',
             'eventDate',
+            'finalizadoEn',
             'name',
             'slug'
         ]);

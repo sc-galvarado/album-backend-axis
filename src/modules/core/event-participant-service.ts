@@ -220,6 +220,7 @@ function toEventoParticipante(row: ParticipantEventRow & { ticketNumber: number 
         name: row.name,
         description: row.description,
         eventDate: row.eventDate,
+        finalizadoEn: row.finalizedAt?.toISOString() ?? null,
         boleto: row.ticketNumber
     };
 }

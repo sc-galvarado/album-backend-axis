@@ -4122,3 +4122,53 @@ Es el **primer bloque `pendiente` con al menos un lugar**, según la posición d
 ### Probar a mano
 
 Con los bloques 1, 2 y 3 pendientes: `curl -b cookies.txt -X POST localhost:3000/api/bloques/$BLOQUE2/sortear` responde `409` `Primero sorteá el Bloque 1.`; sortear el 1 funciona y después el 2 queda en turno.
+
+---
+
+## Feature 6, fase 4: finalizar evento
+
+El Admin puede **finalizar** un evento y también **reabrirlo**. Con el evento finalizado ya no se suben fotos ni se editan descripciones. Todo lo demás sigue igual: álbum, presentación, boleto, registro, moderación, ZIP y sorteos. Migración `0016`: `events.finalized_at` (`timestamptz`, nullable; solo agrega una columna, no toca datos).
+
+### Campo nuevo: `finalizadoEn`
+
+`finalizadoEn: string | null` (ISO 8601; `null` = abierto) en **todas** las respuestas que devuelven el evento:
+
+- **Admin** (`eventoSchema`): `GET /api/eventos` (lista), `GET /api/eventos/:id`, `POST /api/eventos`, `PATCH /api/eventos/:id` y los dos endpoints nuevos.
+- **Participante** (`eventoParticipanteSchema`): cada evento de `GET /api/participantes/me/eventos` (el listado de `/`) y el `evento` de `GET /api/participantes/me/eventos/:slug` (la entrada `/evento/$slug`, `myEvent`).
+
+```ts
+// eventoSchema y eventoParticipanteSchema suman:
+finalizadoEn: z.iso.datetime().nullable()
+```
+
+### Endpoints (Admin, cookie; el `401` se omite)
+
+#### `POST /api/eventos/:id/finalizar` (sin body)
+
+`200` `Evento finalizado` / `Ya no se pueden subir fotos.` con `data` = `eventoDataSchema` (`{ evento }`, `finalizadoEn` con la fecha). **Idempotente:** si ya estaba finalizado responde `200` igual y no cambia la fecha.
+
+#### `POST /api/eventos/:id/reabrir` (sin body)
+
+`200` `Evento reabierto` / `Ya se pueden subir fotos otra vez.` con `data` = `{ evento }` (`finalizadoEn: null`). Si no estaba finalizado responde `200` igual.
+
+Errores de los dos: `400` con `path` `id` si no es un UUID; `404` `Evento no encontrado` / `Puede que lo hayan eliminado. Actualizá la lista.` con `data: null`.
+
+### Bloqueo en fotos (409)
+
+| Endpoint | Status | title | message | data |
+|---|---|---|---|---|
+| `POST /api/album/:slug/fotos` (subir) | 409 | `Evento finalizado` | `Este evento ya terminó: no se pueden subir más fotos.` | `null` |
+| `PATCH /api/album/:slug/fotos/:fotoId` (descripción) | 409 | `Evento finalizado` | `Este evento ya terminó: no se pueden editar las fotos.` | `null` |
+
+- **Idempotencia primero:** una subida repetida (mismo `uploadId` de una foto ya guardada, de la misma persona) sigue respondiendo `200` con la foto guardada aunque el evento esté finalizado; el `409` solo corta las subidas nuevas.
+- El `409` cuenta para el límite de 60 subidas por minuto (el límite va antes de resolver el evento).
+- **Sigue funcionando** con el evento finalizado: el álbum, la presentación, el detalle de la foto, el ZIP, la moderación del Admin (ocultar, mostrar, eliminar), el registro, el boleto y los sorteos.
+- Reabrir el evento vuelve a permitir subir y editar.
+
+### Probar a mano
+
+```bash
+curl -b cookies.txt -X POST localhost:3000/api/eventos/$EVENTO/finalizar   # 200, finalizadoEn con fecha
+# con el token del participante: subir una foto nueva -> 409 Evento finalizado
+curl -b cookies.txt -X POST localhost:3000/api/eventos/$EVENTO/reabrir     # 200, finalizadoEn null
+```

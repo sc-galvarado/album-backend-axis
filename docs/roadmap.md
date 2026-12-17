@@ -73,6 +73,7 @@ Después de la feature 5, en producción con los sorteos reales de la cena.
 | 1. Premios ocultos, sin volver a sortear y bloque en turno | La tómbola no muestra los premios antes de su ganador en ningún modo (el bombo y el rodillo los mostraban). Se retira "Volver a sortear el bloque" (tómbola, panel y `POST /api/bloques/:id/anular`). Aviso `Bloque N en turno` antes de la primera tirada de cada bloque. Specs: `feature-6-fase-1-tombola-en-turno*.md`. | ✅ 2026-12-16 |
 | 2. Botón Subir fotos | Elegir o sacar fotos ya no las sube: esperan en la pantalla (vista previa, descripción y Quitar) hasta tocar **Subir N fotos**, y quedan guardadas si la persona sale sin subirlas. Solo frontend. Spec: `feature-6-fase-2-boton-subir-frontend.md`. | ✅ 2026-12-16 |
 | 3. Bloques en orden | En la tómbola solo se sortea el bloque en turno (el primer pendiente con premios) y no se adelanta: `↓` llega hasta el bloque en turno y `↑` vuelve solo a los sorteados. El backend lo exige: sortear otro bloque responde 409 `Todavía no es su turno`. Specs: `feature-6-fase-3-bloques-en-orden*.md`. | ✅ 2026-12-16 |
+| 4. Finalizar evento | El Admin finaliza un evento (y lo puede reabrir): no se suben fotos ni se editan descripciones (409 `Evento finalizado`); el resto sigue igual. Migración `0016` (`events.finalized_at`). Specs: `feature-6-fase-4-finalizar-evento*.md`. | ✅ 2026-12-17 |
 
 ## Pendientes sueltos
 

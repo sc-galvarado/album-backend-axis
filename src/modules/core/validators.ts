@@ -160,6 +160,8 @@ export const eventoSchema = z.object({
     eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     slug: z.string(),
     url: z.string(),
+    /** Cuándo se finalizó el evento (ISO) o `null` si está abierto. */
+    finalizadoEn: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime()
 });
@@ -411,6 +413,7 @@ export const eventoParticipanteSchema = z.object({
     name: z.string(),
     description: z.string().nullable(),
     eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    finalizadoEn: z.iso.datetime().nullable(),
     boleto: z.number().int().min(1)
 });
 export type EventoParticipante = z.infer<typeof eventoParticipanteSchema>;

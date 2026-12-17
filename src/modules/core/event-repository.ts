@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, isNull, and } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { events, type EventRow } from './schema.js';
 
@@ -43,6 +43,22 @@ export async function updateEventFields(
         .where(eq(events.id, id))
         .returning();
     return updated ?? null;
+}
+
+/**
+ * Finaliza (`true`, solo si estaba abierto: no cambia la fecha) o reabre (`false`) el evento. Devuelve el evento
+ * como quedó, o `null` si no existe.
+ */
+export async function setEventFinalized(id: string, finalized: boolean): Promise<EventRow | null> {
+    if (finalized) {
+        await db
+            .update(events)
+            .set({ finalizedAt: new Date() })
+            .where(and(eq(events.id, id), isNull(events.finalizedAt)));
+    } else {
+        await db.update(events).set({ finalizedAt: null }).where(eq(events.id, id));
+    }
+    return findEventById(id);
 }
 
 /** Borra el evento. `false` si no existía. Lanza `23503` si una clave foránea lo impide. */

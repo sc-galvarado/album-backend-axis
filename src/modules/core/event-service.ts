@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import type { ApiError } from '../../shared/http/api-response.js';
 import { conflict, notFound } from '../../shared/http/errors.js';
 import { pgErrorCode, PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION } from '../../shared/db/pg-errors.js';
-import { deleteEventById, findEventById, insertEvent, listEvents, updateEventFields } from './event-repository.js';
+import { deleteEventById, findEventById, insertEvent, listEvents, setEventFinalized, updateEventFields } from './event-repository.js';
 import type { EventRow } from './schema.js';
 import { RESERVED_SLUGS, type CrearEventoBody, type EditarEventoBody, type Evento } from './validators.js';
 
@@ -25,6 +25,7 @@ export function toEvento(row: EventRow): Evento {
         eventDate: row.eventDate,
         slug: row.slug,
         url: eventUrl(row.slug),
+        finalizadoEn: row.finalizedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString()
     };
@@ -106,6 +107,20 @@ export async function editarEvento(
         if (pgErrorCode(error) === PG_UNIQUE_VIOLATION) throw slugRepetido();
         throw error;
     }
+}
+
+/** Finaliza el evento (ya no se suben fotos). Idempotente: si ya estaba finalizado, no cambia la fecha. */
+export async function finalizarEvento(id: string): Promise<Evento> {
+    const row = await setEventFinalized(id, true);
+    if (row === null) throw eventNotFound();
+    return toEvento(row);
+}
+
+/** Reabre el evento. Idempotente: si no estaba finalizado, responde igual. */
+export async function reabrirEvento(id: string): Promise<Evento> {
+    const row = await setEventFinalized(id, false);
+    if (row === null) throw eventNotFound();
+    return toEvento(row);
 }
 
 export async function eliminarEvento(id: string): Promise<void> {

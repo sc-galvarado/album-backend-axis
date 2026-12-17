@@ -343,6 +343,7 @@ export type ParticipantEventRow = {
     name: string;
     description: string | null;
     eventDate: string;
+    finalizedAt: Date | null;
     ticketNumber: number;
 };
 
@@ -354,6 +355,7 @@ export async function listContactEvents(contactId: string): Promise<ParticipantE
             name: events.name,
             description: events.description,
             eventDate: events.eventDate,
+            finalizedAt: events.finalizedAt,
             ticketNumber: eventParticipants.ticketNumber
         })
         .from(eventParticipants)
@@ -369,6 +371,7 @@ export type EventForContact = {
     name: string;
     description: string | null;
     eventDate: string;
+    finalizedAt: Date | null;
     ticketNumber: number | null;
 };
 
@@ -388,6 +391,7 @@ export async function findEventForContact(
             name: events.name,
             description: events.description,
             eventDate: events.eventDate,
+            finalizedAt: events.finalizedAt,
             ticketNumber: eventParticipants.ticketNumber
         })
         .from(events)
